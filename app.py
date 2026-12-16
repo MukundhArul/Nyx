@@ -1,4 +1,5 @@
 import sys
+import base64
 import time
 import os
 import json
@@ -11,7 +12,7 @@ from ctypes import wintypes
 from PyQt6.QtWidgets import (QApplication, QWidget, QMenu, QInputDialog, QSystemTrayIcon,
                              QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QCheckBox, 
                              QLineEdit, QPushButton, QDateTimeEdit, QSpinBox, QGroupBox,
-                             QTabWidget)
+                             QTabWidget, QRadioButton)
 # pyrefly: ignore [missing-import]
 from PyQt6.QtGui import (QPainter, QCursor, QColor, QAction, QFont, QPixmap,
                          QIcon, QPolygonF, QPen, QRadialGradient)
@@ -25,6 +26,7 @@ APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else 
 RESOURCE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
 SETTINGS_FILE = os.path.join(APP_DIR, "settings.json")
 DEFAULT_SETTINGS = {
+    "render_mode": "sheet",
     "scale_factor": 3.0,
     "react_to_typing": True,
     "stretch_interval_min": 30,
@@ -1434,7 +1436,7 @@ class SettingsWindow(QWidget):
         super().__init__()
         self.pet = pet_widget
         self.setWindowTitle("Nyx Settings")
-        self.setFixedSize(380, 530)
+        self.setFixedSize(410, 550)
         self.setStyleSheet("""
             QWidget {
                 background-color: #1e1e24;
@@ -1465,6 +1467,17 @@ class SettingsWindow(QWidget):
             QTabBar::tab:hover:!selected {
                 background-color: #383848;
                 color: #ffffff;
+            }
+            QRadioButton::indicator {
+                width: 10px;
+                height: 10px;
+                border: 2px solid #84869b;
+                border-radius: 7px;
+                background: #1e1e24;
+            }
+            QRadioButton::indicator:checked {
+                border-color: #b6deff;
+                background: #528cfa;
             }
             QGroupBox {
                 border: 1px solid #333;
@@ -1576,6 +1589,19 @@ class SettingsWindow(QWidget):
         app_layout.setContentsMargins(10, 12, 10, 10)
         app_layout.setSpacing(12)
         
+        renderer = QGroupBox("Rendering mode")
+        choices = QHBoxLayout(renderer)
+        self.sheet_button = QRadioButton("Sprite Sheet")
+        self.generator_button = QRadioButton("Particle Generator")
+        choices.addWidget(self.sheet_button)
+        choices.addWidget(self.generator_button)
+        self.sheet_button.setEnabled(self.pet.atlas is not None)
+        if self.pet.atlas is None:
+            self.sheet_button.setToolTip("Missing or invalid sprites/nyx.png or nyx.json")
+        self.sheet_button.setChecked(self.pet.uses_sheet())
+        self.generator_button.setChecked(not self.pet.uses_sheet())
+        app_layout.addWidget(renderer)
+
         # Cat Size (Small, Medium, Large)
         size_group = QGroupBox("Cat Size")
         size_layout = QVBoxLayout()
@@ -1603,13 +1629,26 @@ class SettingsWindow(QWidget):
         self.update_size_buttons_ui()
         
         # --- Predefined Cat Coats (Solid Dark Shades & Special Skins) ---
-        color_group = QGroupBox("Cat Coats & Skins")
+        color_group = QGroupBox("Cat Coats && Skins")
         color_layout = QVBoxLayout()
         color_layout.setSpacing(6)
         
         desc_label = QLabel("Choose a coat shade or special cat skin:")
         desc_label.setStyleSheet("color: #a0a5b5; font-size: 11px;")
         color_layout.addWidget(desc_label)
+        self.pose_preview = QLabel()
+        self.pose_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if self.pet.atlas:
+            image, data = self.pet.atlas
+            strip = QPixmap(350, 70)
+            strip.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(strip)
+            for i, name in enumerate(("IDLE", "PURRING", "TYPING", "SLEEPING", "VIBING")):
+                row = data["animations"][name]["row"]
+                painter.drawPixmap(QRect(i * 70 - 2, -2, 74, 74), image, QRect(0, row * 80, 80, 80))
+            painter.end()
+            self.pose_preview.setPixmap(strip)
+        color_layout.addWidget(self.pose_preview)
         
         swatches_layout = QGridLayout()
         swatches_layout.setSpacing(8)
@@ -1632,6 +1671,10 @@ class SettingsWindow(QWidget):
         self.update_preset_buttons_ui()
         
         color_group.setLayout(color_layout)
+        self.coat_group = color_group
+        self.coat_hint = desc_label
+        self.update_render_controls()
+        self.sheet_button.toggled.connect(self.set_render_mode)
         app_layout.addWidget(color_group)
 
         # Behavior & Reactions
@@ -1841,6 +1884,24 @@ class SettingsWindow(QWidget):
                 }}
             """)
         self.size_status_label.setText(f"Active Size: <b>{matched_name}</b>")
+
+    def update_render_controls(self):
+        sheet = self.pet.uses_sheet()
+        self.coat_hint.setText("Sprite Sheet uses the green-eyed black cat." if sheet
+                               else "Choose a coat shade or special cat skin:")
+        self.pose_preview.setVisible(sheet)
+        self.color_status_label.setVisible(not sheet)
+        for btn, _, _ in self.preset_buttons:
+            btn.setVisible(not sheet)
+        if hasattr(self.pet, "coat_menu"):
+            self.pet.coat_menu.setEnabled(not sheet)
+
+    def set_render_mode(self, sheet):
+        self.pet.settings["render_mode"] = "sheet" if sheet else "particles"
+        self.pet.sprite_state = None
+        self.update_render_controls()
+        self.pet.save_and_apply_settings()
+        self.pet.update()
 
     def on_typing_changed(self, val):
         self.pet.settings["react_to_typing"] = bool(val)
@@ -2104,6 +2165,14 @@ class PetWidget(QWidget):
         super().__init__()
         
         self.settings = load_settings()
+        self.atlas = self.load_atlas()
+        self.sprite_state = None
+        self.sheet_action = None
+        self.sheet_idle_since = None
+        self.sheet_next_idle = "GROOM"
+        self.sheet_wave_ready = True
+        self.sheet_wave_after = 0
+        self.sheet_cache = {}
         
         # State variables
         self.state = "IDLE"
@@ -2129,6 +2198,7 @@ class PetWidget(QWidget):
         self._press_active = False
         self.mouse_press_pos = None
         self.tick_count = 0
+        self.sprite_paw = 0
         
         self.active_app_state = ""
         self.is_typing = False
@@ -2288,6 +2358,8 @@ class PetWidget(QWidget):
 
         # Coat Presets Submenu
         coat_menu = tray_menu.addMenu("Coat Presets 🐾")
+        self.coat_menu = coat_menu
+        coat_menu.setEnabled(not self.uses_sheet())
         self.tray_coat_actions = {}
         for k, info in COAT_PRESETS.items():
             act = QAction(f"{info['icon']}  {info['name']}", self)
@@ -2452,6 +2524,8 @@ class PetWidget(QWidget):
             self.blink_timer = random.randint(300, 500)
         # Hold keycaps for ~700ms after keystroke
         self.typing_timer = 24
+        self.sprite_paw ^= 1
+        self.sprite_start = self.tick_count
         
         # Calculate WPM over 3.0 second sliding window
         now = time.time()
@@ -2656,6 +2730,7 @@ class PetWidget(QWidget):
 
     def update_animation(self):
         self.tick_count += 1
+        self.update_sheet_action()
         
         if hasattr(self, 'hearts'):
             for h in self.hearts:
@@ -3159,6 +3234,156 @@ class PetWidget(QWidget):
 
         return cat_body_color
 
+    @staticmethod
+    def load_atlas():
+        directory = os.path.join(RESOURCE_DIR, "sprites")
+        try:
+            with open(os.path.join(directory, "nyx.json"), encoding="utf8") as file:
+                data = json.load(file)
+            image = QPixmap(os.path.join(directory, "nyx.png"))
+            if image.isNull() or not isinstance(data, dict):
+                return None
+            w, h = data["frameWidth"], data["frameHeight"]
+            if (w, h) != (80, 80) or data["anchor"] != [40, 76]:
+                return None
+            tiles = []
+            for encoded in data["gaze"]:
+                tile = QPixmap()
+                if (not tile.loadFromData(base64.b64decode(encoded), "PNG")
+                        or tile.width() != 7 or tile.height() != 7):
+                    return None
+                tiles.append(tile)
+            if len(tiles) != 18:
+                return None
+            data["gaze"] = tiles
+            for name in (*MATRIX_FRAMES, "GROOM", "YAWN", "WAVE"):
+                anim = data["animations"][name]
+                eyes = anim["eyes"]
+                if (not isinstance(eyes, list) or len(eyes) != 12 or any(
+                        v is not None and (type(v) is not int or not 0 <= v <= 73)
+                        for v in eyes)):
+                    return None
+                times = anim["durationsMs"]
+                heads = anim["head"]
+                if (not isinstance(heads, list) or len(heads) != 12
+                        or any(not isinstance(pt, list) or len(pt) != 2
+                               or any(type(v) is not int or not 0 <= v < 80 for v in pt)
+                               for pt in heads)):
+                    return None
+                row = anim["row"]
+                if (not isinstance(row, int) or row < 0 or (row + 1) * h > image.height()
+                        or not isinstance(times, list) or len(times) != 12 or 12 * w > image.width()
+                        or any(type(t) is not int or t <= 0 for t in times)):
+                    return None
+            return image, data
+        except (OSError, ValueError, TypeError, KeyError):
+            return None
+
+    def uses_sheet(self):
+        return self.settings.get("render_mode") == "sheet" and self.atlas is not None
+
+    def update_sheet_action(self):
+        # Idle flourishes never own the main state machine or block input.
+        if not self.uses_sheet() or self.get_current_animation_name() != "IDLE" or self.state != "IDLE":
+            self.sheet_action = self.sheet_idle_since = None
+            return
+        now = self.tick_count
+        if self.sheet_idle_since is None:
+            self.sheet_idle_since = now
+        if self.sheet_action:
+            if now < self.sheet_action_end:
+                return
+            self.sheet_action = None
+            self.sheet_idle_since = now
+
+        ps = max(2, int(self.scale_factor))
+        delta = self.mapFromGlobal(QCursor.pos()) - QPoint(self.width() // 2 - 5 * ps,
+                                                           self.height() // 2 - 4 * ps)
+        distance = math.hypot(delta.x(), delta.y()) / ps
+        if distance > 34:
+            self.sheet_wave_ready = True
+        if distance < 22 and self.sheet_wave_ready and now >= self.sheet_wave_after:
+            self.sheet_action = "WAVE"
+            self.sheet_wave_ready = False
+            self.sheet_wave_after = now + 300
+        elif now - self.sheet_idle_since >= 500:
+            self.sheet_action = self.sheet_next_idle
+            self.sheet_next_idle = "YAWN" if self.sheet_action == "GROOM" else "GROOM"
+        if self.sheet_action:
+            durations = self.atlas[1]["animations"][self.sheet_action]["durationsMs"]
+            self.sheet_action_end = now + math.ceil(sum(durations) / 20)
+
+    @staticmethod
+    def gaze_direction(dx, dy):
+        distance = math.hypot(dx, dy)
+        if distance <= 12:
+            return 4
+        # Same angular sectors as the matrix renderer, quantized to one pixel.
+        step_x = int(math.copysign(1, dx)) if abs(dx) > distance * .35 else 0
+        step_y = int(math.copysign(1, dy)) if abs(dy) > distance * .35 else 0
+        return 4 + step_x + 3 * step_y
+
+    def sheet_frame(self, name, frame, direction):
+        key = name, frame, direction
+        if key not in self.sheet_cache:
+            atlas, data = self.atlas
+            anim = data["animations"][name]
+            w, h = data["frameWidth"], data["frameHeight"]
+            pixmap = atlas.copy(frame * w, anim["row"] * h, w, h)
+            top = anim["eyes"][frame]
+            if top is not None and direction != 4:
+                # Composite before scaling to keep the pupils on the fur's pixel grid.
+                hx, hy = anim["head"][frame]
+                tile = data["gaze"][direction + (9 if name == "WATCHING" else 0)]
+                brush = QPainter(pixmap)
+                for offset in (-9, 3):
+                    brush.drawPixmap(hx + offset, hy + top, tile)
+                brush.end()
+            if len(self.sheet_cache) >= 128:
+                self.sheet_cache.pop(next(iter(self.sheet_cache)))
+            self.sheet_cache[key] = pixmap
+        return self.sheet_cache[key]
+
+    def draw_sheet(self, painter, name, cx, floor_y, ps):
+        _, data = self.atlas
+        if name == "IDLE" and self.sheet_action and self.state == "IDLE":
+            name = self.sheet_action
+        if name == "TYPING" and getattr(self, "is_listening_to_music", False):
+            name = "TYPING_MUSIC"
+        if name != self.sprite_state:
+            self.sprite_state = name
+            self.sprite_start = self.tick_count
+        anim = data["animations"][name]
+        times = anim["durationsMs"]
+        elapsed = (self.tick_count - self.sprite_start) * 20
+        elapsed = elapsed % sum(times) if anim["loop"] else min(elapsed, sum(times) - 1)
+        frame = 0
+        while elapsed >= times[frame]:
+            elapsed -= times[frame]
+            frame += 1
+        if name.startswith("TYPING"):
+            # Match the initial key strike, then continue tapping while typing.
+            frame = (frame + self.sprite_paw * 3) % len(times)
+        w, h = data["frameWidth"], data["frameHeight"]
+        ax, ay = data["anchor"]
+        # Two atlas pixels per original desktop grid unit.
+        x, y = cx - ax * ps // 2, floor_y - ay * ps // 2
+        if name == "DRAGGED":
+            y -= int(self.lift_offset)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        head_x, head_y = anim["head"][frame]
+        top = anim["eyes"][frame]
+        direction = 4
+        if top is not None:
+            center = painter.transform().map(QPoint(x + head_x * ps // 2,
+                                                     y + (head_y + top + 3) * ps // 2))
+            delta = self.mapFromGlobal(QCursor.pos()) - center
+            direction = self.gaze_direction(delta.x(), delta.y())
+        painter.drawPixmap(QRect(x, y, w * ps // 2, h * ps // 2),
+                           self.sheet_frame(name, frame, direction))
+        # Existing hats are centered 13 grid units from the matrix origin.
+        return x + (head_x - 26) * ps // 2, y + head_y * ps // 2
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -3287,15 +3512,19 @@ class PetWidget(QWidget):
         if coat == "charcoal":
             coat = "slate"
         active_frame_idx = self.current_frame_index % len(anim_list)
-        for r, row_str in enumerate(frame_data):
-            logic_r = map_mochi_row(r, stretch_rows_int) if anim_name == "DRAGGED" else r
-            for c, char in enumerate(row_str):
-                color = self.get_matrix_pixel_color(coat, anim_name, logic_r, c, char, cat_body_color, custom_r, custom_g, custom_b, active_frame_idx)
-                if color:
-                    painter.setBrush(color)
-                    px_x = int(dest_x + c * pixel_size)
-                    px_y = int(dest_y + r * pixel_size)
-                    painter.drawRect(px_x, px_y, pixel_size, pixel_size)
+        sheet = self.uses_sheet()
+        if sheet:
+            dest_x, dest_y = self.draw_sheet(painter, anim_name, cx, floor_y, pixel_size)
+        else:
+            for r, row_str in enumerate(frame_data):
+                logic_r = map_mochi_row(r, stretch_rows_int) if anim_name == "DRAGGED" else r
+                for c, char in enumerate(row_str):
+                    color = self.get_matrix_pixel_color(coat, anim_name, logic_r, c, char, cat_body_color, custom_r, custom_g, custom_b, active_frame_idx)
+                    if color:
+                        painter.setBrush(color)
+                        px_x = int(dest_x + c * pixel_size)
+                        px_y = int(dest_y + r * pixel_size)
+                        painter.drawRect(px_x, px_y, pixel_size, pixel_size)
 
         # 3.5 Draw Equipped Wardrobe Accessory (Ribbon, Hat, Crown)
         # Suppress accessories while typing, listening to music, or stretching
@@ -3323,9 +3552,9 @@ class PetWidget(QWidget):
             off_x, off_y = offsets.get(off_key, offsets.get("IDLE", (0, 0)))
             
             # Breathing & sleeping subtle bob
-            if anim_name == "SLEEPING" and self.current_frame_index == 1:
+            if not sheet and anim_name == "SLEEPING" and self.current_frame_index == 1:
                 off_y += 1
-            elif anim_name == "IDLE" and self.current_frame_index in [1, 2]:
+            elif not sheet and anim_name == "IDLE" and self.current_frame_index in [1, 2]:
                 off_y += 1
                 
             acc_px_x = int(dest_x + off_x * pixel_size)
@@ -3362,7 +3591,7 @@ class PetWidget(QWidget):
 
 
         # Floating Sleeping Zzzs
-        if anim_name == "SLEEPING" and hasattr(self, 'sleeping_zzzs') and self.sleeping_zzzs:
+        if not sheet and anim_name == "SLEEPING" and hasattr(self, 'sleeping_zzzs') and self.sleeping_zzzs:
             font = QFont("Segoe UI", 12, QFont.Weight.Bold)
             font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
             painter.setFont(font)
@@ -3377,7 +3606,7 @@ class PetWidget(QWidget):
 
         # Floating Musical Notes for VIBING & music playback
         is_music = (anim_name == "VIBING" or getattr(self, 'is_listening_to_music', False))
-        if is_music and hasattr(self, 'music_notes') and self.music_notes and anim_name != "SLEEPING":
+        if not sheet and is_music and hasattr(self, 'music_notes') and self.music_notes and anim_name != "SLEEPING":
             font = QFont("Segoe UI", 11, QFont.Weight.Bold)
             font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
             painter.setFont(font)
@@ -3396,7 +3625,7 @@ class PetWidget(QWidget):
         # Eye tracking is active in BOTH IDLE and TYPING (and VIBING/WATCHING)!
         has_dynamic_eyes = (anim_name in ["IDLE", "TYPING", "VIBING", "WATCHING"])
         
-        if getattr(self, 'is_blinking', False) and anim_name != "DRAGGED":
+        if not sheet and getattr(self, 'is_blinking', False) and anim_name != "DRAGGED":
             # Natural blinking: clean sleeping slit _ _ across row 10 (IDLE) or row 13 (TYPING)
             ps = pixel_size
             painter.setPen(Qt.PenStyle.NoPen)
@@ -3417,7 +3646,7 @@ class PetWidget(QWidget):
                 painter.drawRect(int(dest_x + 6 * ps), int(dest_y + 10 * ps), int(5 * ps), ps)
                 painter.drawRect(int(dest_x + 17 * ps), int(dest_y + 10 * ps), int(5 * ps), ps)
 
-        elif has_dynamic_eyes:
+        elif not sheet and has_dynamic_eyes:
             # Active Real-time Mouse Eye Follow for BOTH eyes (works in IDLE AND TYPING)!
             mouse_pos = QCursor.pos()
             cat_global = self.mapToGlobal(QPoint(int(cx), int(cy)))
@@ -3529,7 +3758,7 @@ class PetWidget(QWidget):
                 y_start += fm.height()
 
         # 7. Floating Love Hearts (during purring or petting)
-        if (anim_name == "PURRING" or getattr(self, 'is_petting', False)) and hasattr(self, 'hearts') and self.hearts:
+        if not sheet and (anim_name == "PURRING" or getattr(self, 'is_petting', False)) and hasattr(self, 'hearts') and self.hearts:
             heart_matrix = [
                 ".XX.XX.",
                 "XXXXXXX",

@@ -197,12 +197,22 @@ python app.py
 ### 5. Build Standalone Executable (Optional)
 ```bash
 pip install pyinstaller
-pyinstaller --noconfirm --onefile --windowed --name Nyx_Cat --icon=cat.ico app.py
+pyinstaller --noconfirm --onefile --windowed --name Nyx_Cat --icon=cat.ico --add-data "cat.ico;." --add-data "sprites/nyx.png;sprites" --add-data "sprites/nyx.json;sprites" app.py
 ```
 
 ---
 
 ## ⚙️ Settings & Controls
+
+### Rendering mode
+Open **Settings → Appearance** to switch modes immediately. Nyx saves your choice.
+
+* **Sprite Sheet** is the default. The green-eyed black cat tracks the cursor in eight directions and looks straight ahead when the pointer is close to its eyes. Blinks and closed-eye poses take priority.
+* **Particle Generator** draws the original pixel matrices with custom coats, cursor tracking and live particles. Selecting it restores your chosen coat.
+
+Move the cursor near an idle Nyx to get a wave. Move away before approaching again. Waves have a six-second cooldown. During longer idle periods Nyx alternates between washing a paw and yawning. Typing, petting or dragging interrupts these actions.
+
+The transparent [sprite sheet](sprites/nyx.png) has 12 animations with 12 frames each at 80×80 pixels. [Animation metadata](sprites/nyx.json) includes timing, floor and head anchors, eye positions and normal and wide-eyed pupil tiles. Run `node sprites/draw.cjs` with Node 22.15+ to regenerate the assets and [preview](sprites/preview.gif). If the atlas is missing or invalid, Nyx falls back to Particle Generator.
 
 ### 🖱️ Mouse Controls
 * **Left-Click & Drag:** Grab Nyx by the scruff and move it anywhere across your monitors.

@@ -1,4 +1,5 @@
 {
+    "render_mode": "sheet",
     "scale_factor": 3.0,
     "react_to_typing": true,
     "stretch_interval_min": 30,
@@ -8,15 +9,15 @@
     "pomo_break_min": 5,
     "reminders": [],
     "always_on_top": true,
-    "matrix_r": 218,
-    "matrix_g": 222,
-    "matrix_b": 228,
-    "matrix_outline_r": 180,
-    "matrix_outline_g": 185,
-    "matrix_outline_b": 195,
+    "matrix_r": 24,
+    "matrix_g": 24,
+    "matrix_b": 27,
+    "matrix_outline_r": 20,
+    "matrix_outline_g": 20,
+    "matrix_outline_b": 20,
     "matrix_nose_r": 255,
     "matrix_nose_g": 140,
     "matrix_nose_b": 165,
-    "coat_preset": "calico",
+    "coat_preset": "black",
     "accessory": "none"
 }
