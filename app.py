@@ -25,8 +25,11 @@ import pygetwindow as gw
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
 SETTINGS_FILE = os.path.join(APP_DIR, "settings.json")
+SPRITE_CHARACTERS = {"nyx": "Nyx", "toothless": "Toothless", "knight": "Hollow Knight"}
+KNIGHT_MOVES = ("SHADE_DASH", "CRYSTAL_HEART", "WRAITHS")
 DEFAULT_SETTINGS = {
     "render_mode": "sheet",
+    "sprite_character": "nyx",
     "scale_factor": 3.0,
     "react_to_typing": True,
     "stretch_interval_min": 30,
@@ -1597,13 +1600,13 @@ class SettingsWindow(QWidget):
         choices.addWidget(self.generator_button)
         self.sheet_button.setEnabled(self.pet.atlas is not None)
         if self.pet.atlas is None:
-            self.sheet_button.setToolTip("Missing or invalid sprites/nyx.png or nyx.json")
+            self.sheet_button.setToolTip("No valid sprite sheets found in the sprites folder.")
         self.sheet_button.setChecked(self.pet.uses_sheet())
         self.generator_button.setChecked(not self.pet.uses_sheet())
         app_layout.addWidget(renderer)
 
         # Cat Size (Small, Medium, Large)
-        size_group = QGroupBox("Cat Size")
+        size_group = QGroupBox("Companion Size")
         size_layout = QVBoxLayout()
         size_btns_layout = QHBoxLayout()
         size_btns_layout.setSpacing(8)
@@ -1636,18 +1639,20 @@ class SettingsWindow(QWidget):
         desc_label = QLabel("Choose a coat shade or special cat skin:")
         desc_label.setStyleSheet("color: #a0a5b5; font-size: 11px;")
         color_layout.addWidget(desc_label)
+        self.characters = QWidget()
+        buttons = QHBoxLayout(self.characters)
+        buttons.setContentsMargins(0, 0, 0, 0)
+        self.character_buttons = {}
+        for key, title in SPRITE_CHARACTERS.items():
+            button = QRadioButton(title)
+            button.setEnabled(self.pet.atlases[key] is not None)
+            button.setChecked(self.pet.atlas is not None and self.pet.atlas is self.pet.atlases[key])
+            button.clicked.connect(lambda checked, name=key: self.set_character(name))
+            buttons.addWidget(button)
+            self.character_buttons[key] = button
+        color_layout.addWidget(self.characters)
         self.pose_preview = QLabel()
         self.pose_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        if self.pet.atlas:
-            image, data = self.pet.atlas
-            strip = QPixmap(350, 70)
-            strip.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(strip)
-            for i, name in enumerate(("IDLE", "PURRING", "TYPING", "SLEEPING", "VIBING")):
-                row = data["animations"][name]["row"]
-                painter.drawPixmap(QRect(i * 70 - 2, -2, 74, 74), image, QRect(0, row * 80, 80, 80))
-            painter.end()
-            self.pose_preview.setPixmap(strip)
         color_layout.addWidget(self.pose_preview)
         
         swatches_layout = QGridLayout()
@@ -1887,17 +1892,37 @@ class SettingsWindow(QWidget):
 
     def update_render_controls(self):
         sheet = self.pet.uses_sheet()
-        self.coat_hint.setText("Sprite Sheet uses the green-eyed black cat." if sheet
-                               else "Choose a coat shade or special cat skin:")
+        self.coat_group.setTitle("Companion" if sheet else "Cat Coats && Skins")
+        self.coat_hint.setVisible(not sheet)
+        self.characters.setVisible(sheet)
+        if sheet:
+            image, data = self.pet.atlas
+            strip = QPixmap(350, 70)
+            strip.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(strip)
+            for i, name in enumerate(("IDLE", "PURRING", "TYPING", "SLEEPING", "VIBING")):
+                row = data["animations"][name]["row"]
+                painter.drawPixmap(QRect(i * 70 - 2, -2, 74, 74), image, QRect(0, row * 80, 80, 80))
+            painter.end()
+            self.pose_preview.setPixmap(strip)
         self.pose_preview.setVisible(sheet)
         self.color_status_label.setVisible(not sheet)
         for btn, _, _ in self.preset_buttons:
             btn.setVisible(not sheet)
         if hasattr(self.pet, "coat_menu"):
             self.pet.coat_menu.setEnabled(not sheet)
+            self.pet.knight_menu.menuAction().setVisible(self.pet.uses_knight())
+
+    def set_character(self, key):
+        self.pet.atlas = self.pet.atlases[key]
+        self.pet.settings["sprite_character"] = key
+        self.pet.sheet_cache.clear()
+        self.pet.sheet_action = self.pet.sheet_idle_since = None
+        self.set_render_mode(True)
 
     def set_render_mode(self, sheet):
         self.pet.settings["render_mode"] = "sheet" if sheet else "particles"
+        self.pet.knight_preview = None
         self.pet.sprite_state = None
         self.update_render_controls()
         self.pet.save_and_apply_settings()
@@ -2165,9 +2190,14 @@ class PetWidget(QWidget):
         super().__init__()
         
         self.settings = load_settings()
-        self.atlas = self.load_atlas()
+        self.atlases = {key: self.load_atlas(key) for key in SPRITE_CHARACTERS}
+        selected = self.settings.get("sprite_character")
+        self.atlas = self.atlases.get(selected) if isinstance(selected, str) else None
+        if self.atlas is None:
+            self.atlas = next((atlas for atlas in self.atlases.values() if atlas), None)
         self.sprite_state = None
         self.sheet_action = None
+        self.knight_preview = None
         self.sheet_idle_since = None
         self.sheet_next_idle = "GROOM"
         self.sheet_wave_ready = True
@@ -2338,6 +2368,16 @@ class PetWidget(QWidget):
         """)
         tray_menu.addAction(show_action)
         tray_menu.addAction(stretch_action)
+        self.knight_menu = tray_menu.addMenu("Knight moves")
+        knight = self.atlases["knight"]
+        if knight:
+            animations = knight[1]["animations"]
+            for key in (*KNIGHT_MOVES, *(k for k in animations if k not in KNIGHT_MOVES)):
+                if key == "IDLE":
+                    self.knight_menu.addSeparator()
+                action = self.knight_menu.addAction(animations[key]["title"])
+                action.triggered.connect(lambda checked, move=key: self.play_knight_move(move))
+        self.knight_menu.menuAction().setVisible(self.uses_knight())
         
         # Wardrobe Submenu
         wardrobe_menu = tray_menu.addMenu("Wardrobe 🎩")
@@ -3235,29 +3275,35 @@ class PetWidget(QWidget):
         return cat_body_color
 
     @staticmethod
-    def load_atlas():
+    def load_atlas(character="nyx"):
         directory = os.path.join(RESOURCE_DIR, "sprites")
         try:
-            with open(os.path.join(directory, "nyx.json"), encoding="utf8") as file:
+            with open(os.path.join(directory, character + ".json"), encoding="utf8") as file:
                 data = json.load(file)
-            image = QPixmap(os.path.join(directory, "nyx.png"))
+            image = QPixmap(os.path.join(directory, character + ".png"))
             if image.isNull() or not isinstance(data, dict):
                 return None
             w, h = data["frameWidth"], data["frameHeight"]
             if (w, h) != (80, 80) or data["anchor"] != [40, 76]:
                 return None
             tiles = []
+            eye_size = {"toothless": (28, 10), "knight": (20, 10)}.get(character, (7, 7))
             for encoded in data["gaze"]:
                 tile = QPixmap()
                 if (not tile.loadFromData(base64.b64decode(encoded), "PNG")
-                        or tile.width() != 7 or tile.height() != 7):
+                        or (tile.width(), tile.height()) != eye_size):
                     return None
                 tiles.append(tile)
             if len(tiles) != 18:
                 return None
             data["gaze"] = tiles
-            for name in (*MATRIX_FRAMES, "GROOM", "YAWN", "WAVE"):
+            required = (*MATRIX_FRAMES, "GROOM", "YAWN", "WAVE")
+            if character == "knight":
+                required += KNIGHT_MOVES
+            for name in required:
                 anim = data["animations"][name]
+                if character == "knight" and not isinstance(anim.get("title"), str):
+                    return None
                 eyes = anim["eyes"]
                 if (not isinstance(eyes, list) or len(eyes) != 12 or any(
                         v is not None and (type(v) is not int or not 0 <= v <= 73)
@@ -3282,8 +3328,25 @@ class PetWidget(QWidget):
     def uses_sheet(self):
         return self.settings.get("render_mode") == "sheet" and self.atlas is not None
 
+    def uses_knight(self):
+        return self.uses_sheet() and self.atlas is self.atlases["knight"]
+
+    def play_knight_move(self, move):
+        if not self.uses_knight():
+            return
+        self.knight_preview = move
+        self.sheet_action = self.sheet_idle_since = self.sprite_state = None
+        times = self.atlas[1]["animations"][move]["durationsMs"]
+        self.preview_end = self.tick_count + math.ceil(sum(times) / 20)
+        self.update()
+
     def update_sheet_action(self):
         # Idle flourishes never own the main state machine or block input.
+        if self.knight_preview:
+            if self.tick_count < self.preview_end and self.state != "DRAGGED" and not self.is_typing:
+                return
+            self.knight_preview = None
+            self.sprite_state = None
         if not self.uses_sheet() or self.get_current_animation_name() != "IDLE" or self.state != "IDLE":
             self.sheet_action = self.sheet_idle_since = None
             return
@@ -3336,7 +3399,8 @@ class PetWidget(QWidget):
                 hx, hy = anim["head"][frame]
                 tile = data["gaze"][direction + (9 if name == "WATCHING" else 0)]
                 brush = QPainter(pixmap)
-                for offset in (-9, 3):
+                # Nyx has separate eyes. Other sheets move a paired mask.
+                for offset in ((-9, 3) if tile.width() == 7 else (-tile.width() // 2,)):
                     brush.drawPixmap(hx + offset, hy + top, tile)
                 brush.end()
             if len(self.sheet_cache) >= 128:
@@ -3346,9 +3410,11 @@ class PetWidget(QWidget):
 
     def draw_sheet(self, painter, name, cx, floor_y, ps):
         _, data = self.atlas
-        if name == "IDLE" and self.sheet_action and self.state == "IDLE":
+        if self.knight_preview:
+            name = self.knight_preview
+        elif name == "IDLE" and self.sheet_action and self.state == "IDLE":
             name = self.sheet_action
-        if name == "TYPING" and getattr(self, "is_listening_to_music", False):
+        if not self.knight_preview and name == "TYPING" and getattr(self, "is_listening_to_music", False):
             name = "TYPING_MUSIC"
         if name != self.sprite_state:
             self.sprite_state = name
@@ -3361,7 +3427,7 @@ class PetWidget(QWidget):
         while elapsed >= times[frame]:
             elapsed -= times[frame]
             frame += 1
-        if name.startswith("TYPING"):
+        if name.startswith("TYPING") and not self.knight_preview:
             # Match the initial key strike, then continue tapping while typing.
             frame = (frame + self.sprite_paw * 3) % len(times)
         w, h = data["frameWidth"], data["frameHeight"]
@@ -3376,7 +3442,7 @@ class PetWidget(QWidget):
         direction = 4
         if top is not None:
             center = painter.transform().map(QPoint(x + head_x * ps // 2,
-                                                     y + (head_y + top + 3) * ps // 2))
+                                                     y + (head_y + top + data["gaze"][0].height() // 2) * ps // 2))
             delta = self.mapFromGlobal(QCursor.pos()) - center
             direction = self.gaze_direction(delta.x(), delta.y())
         painter.drawPixmap(QRect(x, y, w * ps // 2, h * ps // 2),
@@ -3533,7 +3599,7 @@ class PetWidget(QWidget):
         is_stretching_active = (anim_name == "STRETCHING")
         
         acc_key = self.settings.get("accessory", "none")
-        if is_typing_active or is_music_active or is_stretching_active:
+        if is_typing_active or is_music_active or is_stretching_active or self.uses_knight():
             acc_key = "none"
 
         if acc_key in ACCESSORIES and acc_key != "none":
@@ -3573,7 +3639,7 @@ class PetWidget(QWidget):
                         )
 
         # Rising heat steam vapors when cat is angry or hot from typing (matching Image 5 reference)
-        if (is_angry or heat > 0.40) and anim_name == "TYPING":
+        if (is_angry or heat > 0.40) and anim_name == "TYPING" and not self.uses_knight():
             steam_offsets = [-7, 0, 7]
             head_cx = dest_x + int(18 * pixel_size)
             head_top_y = dest_y + int(1 * pixel_size)

@@ -1,248 +1,127 @@
-<div align="center">
+# Nyx
 
-# ✨ Nyx ✨
-### *Your Cozy, Interactive Desktop Pet Companion* 🐾
+A pixel-art desktop companion for Windows. Choose a black cat, Toothless, or the Knight. They follow your cursor, react to typing and music, and keep you company during focus sessions.
 
-<p align="center">
-  A lightweight, frameless, transparent pixel cat that lives on your screen to keep you company, vibe with your music, react to your workflow, and help you stay focused!
-</p>
+[Quick start](#quick-start) · [Companions](#companions) · [Knight moves](#knight-moves) · [Controls](#controls) · [Build from source](#build-from-source) · [Sprite sheets](#sprite-sheets)
 
-[![Windows Supported](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/MukundhArul/Nyx/releases)
-[![Python Version](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![PyQt6 Framework](https://img.shields.io/badge/GUI-PyQt6-41CD52?style=for-the-badge&logo=qt&logoColor=white)](https://riverbankcomputing.com/software/pyqt/)
-[![License](https://img.shields.io/badge/License-MIT-F5A623?style=for-the-badge)](LICENSE)
+## What's new
 
----
+- Switch between **Nyx**, **Toothless**, and **Hollow Knight** in **Settings → Appearance**. The live preview changes with your selection.
+- Toothless opens his wings when you drag him. The Knight plays a lute during music, studies a map during videos, and rests on a bench when you step away.
+- The **Knight moves** menu lets you play all 15 Knight animations on demand, including three special abilities.
 
-[✨ Key Features](#-features--animations) •
-[🚀 Quick Start](#-how-to-run-easy-way) •
-[🛠️ Developer Setup](#-for-developers-build-from-source) •
-[🎨 Customization](#-coats-skins--wardrobe) •
-[⚙️ Controls & Settings](#️-settings--controls) •
-[📐 Architecture](#-architecture--how-it-works)
+![The Knight playing a lute, resting by a lantern, spreading wings and performing special moves](sprites/knight-preview.gif)
 
----
+## Quick start
 
-</div>
+1. Download a Windows build from [GitHub Releases](https://github.com/MukundhArul/Nyx/releases) and run the executable from a writable folder. For the latest features, [run the current source](#build-from-source) if the release predates the companion picker.
+2. Right-click the companion or its system tray icon and choose **Settings… → Appearance → Sprite Sheet**.
+3. Pick a character under **Companion**. Try moving the pointer close, typing a few words, or dragging the character.
 
-## 🌟 What is Nyx?
+Nyx saves your choices in `settings.json` beside the executable or `app.py`. The checked-in configuration selects the Knight. A new installation without a settings file starts with Nyx in Sprite Sheet mode.
 
-**Nyx** is a cozy, open-source desktop overlay companion inspired by classic virtual desktop pets. Built with Python and PyQt6, Nyx rests comfortably above your open windows, floating seamlessly across your desktop without borders or title bars.
+## Companions
 
-Nyx is deeply reactive to how you work:
-- Tap away on your keyboard, and Nyx kneads along with your keystrokes.
-- Turn on Spotify or your favorite music, and Nyx puts on retro coral headphones to bob to the beat.
-- Switch to YouTube or video streams, and Nyx widens its eyes to watch with you.
-- Step away from your computer, and Nyx curls up for a peaceful nap with soft floating Zzzs.
-- Need a healthy reminder? Nyx alerts you to take posture stretch breaks and hydrate, and features a built-in Pomodoro study timer!
+### Nyx
 
----
+![Nyx following the pointer, yawning, grooming, waving and listening to music](sprites/preview.gif)
 
-## 🐈 Features & Animations
+Move the pointer near the resting cat for a wave. Move away and wait six seconds before trying again. During longer idle periods, Nyx alternates between washing a paw and yawning.
 
-### 🎮 Living, Reactive Feline Behaviors
-* **🐾 Cozy Resting Paws:** In sitting loaf postures (`IDLE`, `SLEEPING`, `VIBING`, `WATCHING`, and `PURRING`), Nyx extends its front paws forward into soft, rounded kitten mittens (`..WWWWW..`) anchored cleanly to the desktop floor.
-* **⌨️ Real-Time Keyboard Kneading:** Start typing code or writing documents, and Nyx taps its paws synchronously with your keystrokes. Sustained typing speeds over 60 WPM even trigger hot typing heat steam!
-* **👀 Dynamic Cursor Following & Natural Blinks:** Nyx's pupils smoothly track your mouse cursor across multi-monitor setups, complete with gentle natural blinking intervals when resting.
-* **🖱️ Fluid Mochi Drag Physics:** Click and pick Nyx up by the scruff! Nyx dangles with an organic feline waist taper (`width 18 → 16`), rounded hips (`width 20`), symmetrical 7-pixel dangling legs, soft mitten paws, and a fluid 3-frame bicycle pedaling kick cycle with inertia pendulum tilt.
-* **✨ Pixel-Perfect Connected Tail:** Seamless body-to-tail connection across rows 25–28 with zero floating gaps or jagged artifacts.
-* **💕 Purring & Petting:** Click or gently pet Nyx to make it happy! Nyx closes its eyes in bliss and floats soft pink pixel hearts.
-* **💤 Automatic Nap Mode:** Inactive for more than 30 seconds? Nyx curls up into a peaceful sleep with floating cyan Zzz particles, waking up gently as soon as you move your mouse.
+### Toothless
 
----
+![Toothless typing, napping, opening his wings and reacting to music](sprites/toothless-preview.gif)
 
-### 📱 Smart App & Media Detection
-* **🎧 Vibing to Music:** Automatically detects **Spotify** or active media players. Nyx equips retro coral headphones and bobs rhythmically while colorful pastel music notes drift upward.
-* **🎵 "Now Playing" Song Pop-Ups:** Whenever your track changes, a clean speech bubble pops up over Nyx's head showing the new song title (e.g. `🎵 Now Playing: Starboy`). Click directly on the bubble anytime to dismiss it instantly!
-* **📺 Watching Videos:** Detects when you're watching video in browsers or media players, prompting Nyx to widen its eyes in attentive screen gazing.
+Toothless shares Nyx’s 12 animation triggers. His ears flick, his wings unfold during stretches, and he flaps them when you pick him up. Try typing while music is playing to see the combined animation.
 
----
+### Hollow Knight
 
-### ⏱️ Productivity & Health Reminders
-* **🧘 Posture Stretch Breaks:** Nyx reminds you to take a stretch break every 30 minutes with an authentic 6-frame Comnyang stretching animation (arched back, anchored front paws, squint eyes `><`, and curled tail). Includes a **"Stretch Nyx 🐾"** manual trigger in the menu.
-* **💧 Hydration Reminders:** Gentle periodic reminders to drink water so you stay refreshed while working or gaming.
-* **🍅 Pomodoro Study Clock:** Configurable focus intervals (default: 25 min) and short break intervals (default: 5 min) displayed in a tidy floating countdown bubble above Nyx's head.
-* **💬 Pinned Sticky Reminders:** Pin any quick task, goal, or inspirational memo into a permanent speech bubble over Nyx.
+Right-click the Knight and open **Knight moves** to play any move once. The companion returns to its current activity afterward. The three menu-exclusive moves appear in the last three positions of the [Knight preview](sprites/knight-preview.gif).
 
----
+## Knight moves
 
-## 🎨 Coats, Skins & Wardrobe
+| Desktop activity | Knight animation |
+|---|---|
+| Idle | Windswept vigil, Charm orbit, Dream lantern |
+| Pointer approaches | Courtly bow |
+| Click to pet | Soul focus |
+| Typing | Nail on keys |
+| Music | Lute serenade |
+| Typing with music | Bell duet |
+| Watching video | Cartographer |
+| Dragging | Monarch wings |
+| Stretch reminder or **Stretch Nyx** | Cyclone slash |
+| Inactivity | Lantern bench |
 
-### 🐾 7 Curated Feline Coats
-Nyx features hand-crafted feline coat patterns with strictly protected eye and face zones:
+| Menu-exclusive move | What to look for |
+|---|---|
+| **Shade dash** | The mask darkens and leaves a trail of shadows. |
+| **Crystal heart** | Violet crystals rise around the Knight before a burst of speed. |
+| **Howling wraiths** | Spectral faces rise on both sides of the cloak. |
 
-| Coat | Icon | Description |
-|---|:---:|---|
-| **Black** | 🌑 | Classic sleek obsidian midnight coat with crisp white outlines. |
-| **Slate** | 🌪️ | Cool smoky graphite slate shade with clean modern tones. |
-| **Navy** | 🌊 | Deep oceanic midnight starlight blue. |
-| **Espresso** | ☕ | Rich roasted coffee mocha brown. |
-| **Tuxedo** | 🎩 | Dapper black cat with an organic white chest ascot and cute white mitten socks. |
-| **Ginger** | 🧡 | Warm marmalade tabby with sweet cinnamon tiger stripes on forehead, cheeks, flanks, and tail with bright white eye rings. |
-| **Calico** | 🎨 | Soft light grey coat with abstract organic ginger and black blotches, ear-to-eye split, and dual-colored paw socks. |
+## Controls
 
-*Choose between 3 crisp pixel scale factors in Settings:* **Small (2x)**, **Medium (3x)**, or **Large (4x)**.
+| Action | Result |
+|---|---|
+| Left-click or drag | Pet the companion or move it across the desktop. |
+| Right-click the companion or tray icon | Open settings, trigger a stretch, pin a message, or toggle **Always on Top**. |
+| Click a track bubble | Dismiss the announcement. |
+| **Settings → Appearance** | Choose a renderer, companion, size, and whether to react to typing. |
+| **Settings → Wardrobe** | Equip a crown, wizard hat, or party hat. |
+| **Settings → Timers** | Configure stretch and water reminders, Pomodoro intervals, and scheduled messages. |
+| **Exit Nyx** | Close the app and stop its input listeners. |
 
----
+**Sprite Sheet** uses hand-drawn pixel frames and nine gaze positions, including a centered look. The Knight’s mask moves its eye sockets together. Closed eyes and foreground effects take priority over gaze. Hats hide during typing, music, and stretching, and remain hidden on the Knight.
 
-### 🎩 Smart Context-Aware Wardrobe
-Nyx features royal and festive headwear designed to fit comfortably atop Nyx's head:
-- 👑 **Grand Golden Crown:** Majestic royal gold crown with sparkling ruby and sapphire jewel insets.
-- 🧙 **Grand Wizard Hat:** Mystical violet pointed wizard hat with celestial golden sash and glowing star tip.
-- 🎉 **Party Hat:** Festive party cone featuring vibrant confetti stripes and a fluffy pom-pom.
+**Particle Generator** draws the original cat from pixel matrices with live effects. Select this mode for the seven cat coats — Black, Slate, Navy, Espresso, Tuxedo, Ginger, and Calico. Switching back restores your sprite character.
 
-> **🧠 Smart Auto-Hiding:** Equipped accessories automatically tuck away while typing on the keyboard, wearing music headphones, or stretching, preventing visual overlap.
+By default, stretch reminders run every 30 minutes and water reminders every 60 minutes. Pomodoro starts disabled and uses 25-minute focus sessions with five-minute breaks. The companion normally falls asleep after about 30 seconds of inactivity. Music and video detection can keep it awake.
 
----
+## Build from source
 
-## 📐 Architecture & How It Works
+Use Python 3.10 or newer on Windows. Run these commands in PowerShell.
 
-Nyx is engineered for near-zero idle CPU usage (~0.1% CPU) using non-polling system event hooks and an event-driven PyQt6 graphics pipeline:
-
-```mermaid
-flowchart TD
-    subgraph Inputs ["System & User Inputs"]
-        KBD["Keyboard & Mouse Hooks<br>(pynput)"]
-        WIN["Active Window & Media Monitor<br>(Windows API / ctypes)"]
-        CFG["Persistent Configuration<br>(settings.json)"]
-    end
-
-    subgraph Core ["Nyx Core Engine (PetWidget)"]
-        TRACK["Context & Activity Monitor<br>• Typing WPM & Heat Sprints<br>• Idle / Nap Clock<br>• Pomodoro & Stretch Clocks"]
-        SM["Feline State Machine<br>(IDLE, TYPING, VIBING, DRAGGED,<br>SLEEPING, PURRING, STRETCHING)"]
-        WARD["Smart Wardrobe Controller<br>• Context Auto-Hiding<br>• Coat Pattern Mappers"]
-    end
-
-    subgraph Rendering ["Procedural Matrix Canvas"]
-        MAT["String Matrix Frame Engine<br>(Procedural ASCII Grid to Pixels)"]
-        PARTS["Particle & Overlay Engine<br>• Floating Hearts & Zzzs<br>• Music Notes & Headphones<br>• Speech & Timer Bubbles"]
-        CANVAS["Transparent Frameless Overlay<br>(PyQt6 Canvas)"]
-    end
-
-    Inputs --> TRACK
-    TRACK --> SM
-    SM --> WARD
-    SM --> MAT
-    WARD --> MAT
-    SM --> PARTS
-    MAT --> CANVAS
-    PARTS --> CANVAS
-```
-
-### 🔄 Interactive State Machine
-
-```mermaid
-stateDiagram-v2
-    [*] --> IDLE
-    IDLE --> TYPING : Keystrokes detected
-    TYPING --> IDLE : Typing pauses (>1.5s)
-    IDLE --> VIBING : Spotify / media active
-    VIBING --> IDLE : Media pauses
-    IDLE --> WATCHING : Video window focused
-    WATCHING --> IDLE : Window minimized / changed
-    IDLE --> DRAGGED : Left-click & drag scruff
-    DRAGGED --> IDLE : Mouse button released
-    IDLE --> SLEEPING : Idle > 30 seconds
-    SLEEPING --> IDLE : Mouse movement or keypress
-    IDLE --> PURRING : Clicked or petted
-    PURRING --> IDLE : Petting finishes
-    IDLE --> STRETCHING : 30-min break or manual trigger
-    STRETCHING --> IDLE : Stretch routine completes (6 frames)
-```
-
----
-
-## 🚀 How to Run (Easy Way)
-
-You do **not** need Python installed to use Nyx!
-
-1. Head to the **[Releases](https://github.com/MukundhArul/Nyx/releases)** page on GitHub.
-2. Download **`Nyx_Cat.exe`** (or grab the zip bundle).
-3. Place `Nyx_Cat.exe` in any folder (or drop a shortcut into your Windows Startup folder: `shell:startup`).
-4. Double-click **`Nyx_Cat.exe`** to launch!
-
-> *Note: Windows SmartScreen may show an unrecognized application prompt on first launch. Click **"More info"** → **"Run anyway"**.*
-
----
-
-## 🛠️ For Developers (Build From Source)
-
-### 1. Clone the Repository
-```bash
+```powershell
 git clone https://github.com/MukundhArul/Nyx.git
-cd Nyx
-```
-
-### 2. Set Up Virtual Environment
-```bash
+Set-Location Nyx
 python -m venv venv
-
-# Windows PowerShell:
-.\venv\Scripts\Activate.ps1
-
-# Windows Command Prompt:
-.\venv\Scripts\activate.bat
+.\venv\Scripts\python.exe -m pip install PyQt6 pynput pygetwindow
+.\venv\Scripts\python.exe app.py
 ```
 
-### 3. Install Dependencies
-```bash
-pip install PyQt6 pynput pygetwindow
+### Package a Windows executable
+
+The following commands create `dist\Nyx_Knight.exe` with all three companions. The PNG and JSON files are required at runtime. The preview GIFs and sprite generators are optional.
+
+```powershell
+.\venv\Scripts\python.exe -m pip install pyinstaller
+.\venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name Nyx_Knight `
+  --icon=cat.ico --add-data "cat.ico;." `
+  --add-data "sprites/nyx.png;sprites" --add-data "sprites/nyx.json;sprites" `
+  --add-data "sprites/toothless.png;sprites" --add-data "sprites/toothless.json;sprites" `
+  --add-data "sprites/knight.png;sprites" --add-data "sprites/knight.json;sprites" app.py
 ```
 
-### 4. Run Nyx
-```bash
-python app.py
-```
+## Sprite sheets
 
-### 5. Build Standalone Executable (Optional)
-```bash
-pip install pyinstaller
-pyinstaller --noconfirm --onefile --windowed --name Nyx_Cat --icon=cat.ico --add-data "cat.ico;." --add-data "sprites/nyx.png;sprites" --add-data "sprites/nyx.json;sprites" app.py
-```
+Each row holds one animation with 12 transparent **80 × 80** frames. Its JSON entry defines frame durations in milliseconds, head positions, and eye offsets. All characters share the same floor anchor. Nyx uses another available sheet if the selected sheet is unavailable, then falls back to Particle Generator if no valid sheets remain.
 
----
+| Character | Animations | Frames | Assets | Regenerate with Node.js 22.15+ |
+|---|---:|---:|---|---|
+| Nyx | 12 | 144 | [Sheet](sprites/nyx.png) · [Metadata](sprites/nyx.json) · [Poses](sprites/poses.png) | `node sprites/draw.cjs` |
+| Toothless | 12 | 144 | [Sheet](sprites/toothless.png) · [Metadata](sprites/toothless.json) · [Poses](sprites/toothless-poses.png) | `node sprites/draw.cjs --toothless` |
+| Hollow Knight | 15 | 180 | [Sheet](sprites/knight.png) · [Metadata](sprites/knight.json) · [Poses](sprites/knight-poses.png) | `node sprites/draw.cjs --knight` |
 
-## ⚙️ Settings & Controls
+Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx and exports the sheets, metadata, poses, and previews. [toothless.cjs](sprites/toothless.cjs) and [knight.cjs](sprites/knight.cjs) define the other characters. Rebuild the executable after changing bundled sprites.
 
-### Rendering mode
-Open **Settings → Appearance** to switch modes immediately. Nyx saves your choice.
+## How it works
 
-* **Sprite Sheet** is the default. The green-eyed black cat tracks the cursor in eight directions and looks straight ahead when the pointer is close to its eyes. Blinks and closed-eye poses take priority.
-* **Particle Generator** draws the original pixel matrices with custom coats, cursor tracking and live particles. Selecting it restores your chosen coat.
+[app.py](app.py) runs a transparent PyQt6 window. `MonitorThread` listens for mouse and keyboard activity through `pynput` and checks window titles for media activity. Typing reactions use keypress timing. Media detection depends on the titles exposed by each app.
 
-Move the cursor near an idle Nyx to get a wave. Move away before approaching again. Waves have a six-second cooldown. During longer idle periods Nyx alternates between washing a paw and yawning. Typing, petting or dragging interrupts these actions.
+`PetWidget` updates animation and drag physics every 20 milliseconds and checks timers once a second. The sprite renderer draws gaze tiles before scaling so the eyes stay on the pixel grid. Reminder bubbles and timers work with either renderer.
 
-The transparent [sprite sheet](sprites/nyx.png) has 12 animations with 12 frames each at 80×80 pixels. [Animation metadata](sprites/nyx.json) includes timing, floor and head anchors, eye positions and normal and wide-eyed pupil tiles. Run `node sprites/draw.cjs` with Node 22.15+ to regenerate the assets and [preview](sprites/preview.gif). If the atlas is missing or invalid, Nyx falls back to Particle Generator.
+## License and credits
 
-### 🖱️ Mouse Controls
-* **Left-Click & Drag:** Grab Nyx by the scruff and move it anywhere across your monitors.
-* **Left-Click Once:** Pet Nyx to trigger happy purring and floating hearts!
-* **Click Speech Bubble:** Dismiss any active track announcement or reminder instantly.
-* **Right-Click Nyx:** Opens the quick context menu.
+Nyx’s source code is licensed under the MIT License.
 
-### 📋 System Tray & Context Menu
-* **Settings...:** Opens the full tabbed settings dialog.
-* **Stretch Nyx 🐾:** Immediately triggers the 6-frame Comnyang stretching break routine.
-* **Wardrobe 🎩:** Quick-toggle hats (None, Golden Crown, Wizard Hat, Party Hat).
-* **Coat Presets 🐾:** Quick-switch cat coats (Black, Slate, Navy, Espresso, Tuxedo, Ginger, Calico).
-* **Always on Top:** Toggle desktop overlay pinning.
-* **Set Pinned Message... / Clear Pinned Message:** Pin a task or note above Nyx.
-* **Toggle Pomodoro / Set Pomodoro Task...:** Start, pause, or configure your Pomodoro session.
-* **Exit Nyx:** Closes the application cleanly.
-
-### 🎛️ Tabbed Settings Window
-* **🎩 Wardrobe Tab:** Visual card selector to equip and preview accessories.
-* **🎨 Appearance Tab:** Select coats, change pixel size (Small 2x / Medium 3x / Large 4x), and toggle keystroke paw kneading.
-* **⏱️ Timers Tab:** Configure Pomodoro focus & break intervals, water reminders, and stretch timer intervals.
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE) — free for personal and commercial use.
-
-<div align="center">
-  <br>
-  <b>Crafted with ❤️ for a cozier, happier desktop workspace.</b><br>
-  <i>If you enjoy Nyx, consider starring ⭐ the repository on GitHub!</i>
-</div>
+The Hollow Knight sprite adapts the pixel-art reference credited to **olliejamie**. Hollow Knight and Toothless are fan-made companion adaptations. The original characters belong to their respective creators.
