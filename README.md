@@ -1,24 +1,16 @@
 # Nyx
 
-A pixel-art desktop companion for Windows. Choose a black cat, Toothless, or the Knight. They follow your cursor, react to typing and music, and keep you company during focus sessions.
+A pixel-art desktop companion for Windows. Choose Nyx the black cat or Toothless the dragon. They follow your cursor, react to typing and music, and keep you company during focus sessions.
 
-[Quick start](#quick-start) · [Companions](#companions) · [Knight moves](#knight-moves) · [Controls](#controls) · [Build from source](#build-from-source) · [Sprite sheets](#sprite-sheets)
-
-## What's new
-
-- Switch between **Nyx**, **Toothless**, and **Hollow Knight** in **Settings → Appearance**. The live preview changes with your selection.
-- Toothless opens his wings when you drag him. The Knight plays a lute during music, studies a map during videos, and rests on a bench when you step away.
-- The **Knight moves** menu lets you play all 15 Knight animations on demand, including three special abilities.
-
-![The Knight playing a lute, resting by a lantern, spreading wings and performing special moves](sprites/knight-preview.gif)
+[Quick start](#quick-start) · [Companions](#companions) · [Controls](#controls) · [Build from source](#build-from-source) · [Sprite sheets](#sprite-sheets)
 
 ## Quick start
 
-1. Download a Windows build from [GitHub Releases](https://github.com/MukundhArul/Nyx/releases) and run the executable from a writable folder. For the latest features, [run the current source](#build-from-source) if the release predates the companion picker.
+1. [Run the current source](#build-from-source) for the two-companion version. You can also download a Windows build from [GitHub Releases](https://github.com/MukundhArul/Nyx/releases). Available characters vary by version.
 2. Right-click the companion or its system tray icon and choose **Settings… → Appearance → Sprite Sheet**.
-3. Pick a character under **Companion**. Try moving the pointer close, typing a few words, or dragging the character.
+3. Select **Nyx** or **Toothless** under **Companion**. The preview updates immediately. Try moving the pointer close, typing a few words, or dragging the character.
 
-Nyx saves your choices in `settings.json` beside the executable or `app.py`. The checked-in configuration selects the Knight. A new installation without a settings file starts with Nyx in Sprite Sheet mode.
+Nyx saves your choices in `settings.json` beside the executable or `app.py`. Nyx starts in Sprite Sheet mode by default. If your saved character is unavailable, the app selects Nyx.
 
 ## Companions
 
@@ -34,31 +26,6 @@ Move the pointer near the resting cat for a wave. Move away and wait six seconds
 
 Toothless shares Nyx’s 12 animation triggers. His ears flick, his wings unfold during stretches, and he flaps them when you pick him up. Try typing while music is playing to see the combined animation.
 
-### Hollow Knight
-
-Right-click the Knight and open **Knight moves** to play any move once. The companion returns to its current activity afterward. The three menu-exclusive moves appear in the last three positions of the [Knight preview](sprites/knight-preview.gif).
-
-## Knight moves
-
-| Desktop activity | Knight animation |
-|---|---|
-| Idle | Windswept vigil, Charm orbit, Dream lantern |
-| Pointer approaches | Courtly bow |
-| Click to pet | Soul focus |
-| Typing | Nail on keys |
-| Music | Lute serenade |
-| Typing with music | Bell duet |
-| Watching video | Cartographer |
-| Dragging | Monarch wings |
-| Stretch reminder or **Stretch Nyx** | Cyclone slash |
-| Inactivity | Lantern bench |
-
-| Menu-exclusive move | What to look for |
-|---|---|
-| **Shade dash** | The mask darkens and leaves a trail of shadows. |
-| **Crystal heart** | Violet crystals rise around the Knight before a burst of speed. |
-| **Howling wraiths** | Spectral faces rise on both sides of the cloak. |
-
 ## Controls
 
 | Action | Result |
@@ -71,7 +38,7 @@ Right-click the Knight and open **Knight moves** to play any move once. The comp
 | **Settings → Timers** | Configure stretch and water reminders, Pomodoro intervals, and scheduled messages. |
 | **Exit Nyx** | Close the app and stop its input listeners. |
 
-**Sprite Sheet** uses hand-drawn pixel frames and nine gaze positions, including a centered look. The Knight’s mask moves its eye sockets together. Closed eyes and foreground effects take priority over gaze. Hats hide during typing, music, and stretching, and remain hidden on the Knight.
+**Sprite Sheet** uses hand-drawn pixel frames and nine gaze positions, including a centered look. Closed eyes and foreground effects take priority over gaze. Hats hide during typing, music, and stretching.
 
 **Particle Generator** draws the original cat from pixel matrices with live effects. Select this mode for the seven cat coats — Black, Slate, Navy, Espresso, Tuxedo, Ginger, and Calico. Switching back restores your sprite character.
 
@@ -91,15 +58,14 @@ python -m venv venv
 
 ### Package a Windows executable
 
-The following commands create `dist\Nyx_Knight.exe` with all three companions. The PNG and JSON files are required at runtime. The preview GIFs and sprite generators are optional.
+The following commands create `dist\Nyx_Companions.exe` with both companions. The PNG and JSON files are required at runtime. The preview GIFs and sprite generators are optional.
 
 ```powershell
 .\venv\Scripts\python.exe -m pip install pyinstaller
-.\venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name Nyx_Knight `
+.\venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name Nyx_Companions `
   --icon=cat.ico --add-data "cat.ico;." `
   --add-data "sprites/nyx.png;sprites" --add-data "sprites/nyx.json;sprites" `
-  --add-data "sprites/toothless.png;sprites" --add-data "sprites/toothless.json;sprites" `
-  --add-data "sprites/knight.png;sprites" --add-data "sprites/knight.json;sprites" app.py
+  --add-data "sprites/toothless.png;sprites" --add-data "sprites/toothless.json;sprites" app.py
 ```
 
 ## Sprite sheets
@@ -110,9 +76,8 @@ Each row holds one animation with 12 transparent **80 × 80** frames. Its JSON e
 |---|---:|---:|---|---|
 | Nyx | 12 | 144 | [Sheet](sprites/nyx.png) · [Metadata](sprites/nyx.json) · [Poses](sprites/poses.png) | `node sprites/draw.cjs` |
 | Toothless | 12 | 144 | [Sheet](sprites/toothless.png) · [Metadata](sprites/toothless.json) · [Poses](sprites/toothless-poses.png) | `node sprites/draw.cjs --toothless` |
-| Hollow Knight | 15 | 180 | [Sheet](sprites/knight.png) · [Metadata](sprites/knight.json) · [Poses](sprites/knight-poses.png) | `node sprites/draw.cjs --knight` |
 
-Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx and exports the sheets, metadata, poses, and previews. [toothless.cjs](sprites/toothless.cjs) and [knight.cjs](sprites/knight.cjs) define the other characters. Rebuild the executable after changing bundled sprites.
+Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx and exports the sheets, metadata, poses, and previews. [toothless.cjs](sprites/toothless.cjs) defines the dragon’s poses and gaze. Rebuild the executable after changing bundled sprites.
 
 ## How it works
 
@@ -124,4 +89,4 @@ Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx a
 
 Nyx’s source code is licensed under the MIT License.
 
-The Hollow Knight sprite adapts the pixel-art reference credited to **olliejamie**. Hollow Knight and Toothless are fan-made companion adaptations. The original characters belong to their respective creators.
+Toothless is a fan-made companion adaptation. The original character belongs to its creators.

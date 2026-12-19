@@ -1,18 +1,16 @@
-// Nyx companions. Run with Node 22+ and optionally --toothless or --knight.
+// Nyx companions. Run with Node 22+ and optionally --toothless.
 const fs=require('node:fs'),z=require('node:zlib')
 process.chdir(__dirname)
 // Ink, charcoal ramp, inner ears, jade eyes, accessories, preview background.
-const knight=process.argv.includes('--knight')?require('./knight.cjs'):null
-const name=knight?'knight':process.argv.includes('--toothless')?'toothless':'nyx'
-const companion=knight||(name==='toothless'?require('./toothless.cjs'):null)
+const name=process.argv.includes('--toothless')?'toothless':'nyx'
+const companion=name==='toothless'?require('./toothless.cjs'):null
 const prefix=companion?name+'-':''
 const colors=(companion?.palette||'000000 08080c 0f0f14 19191f 24242e 31313c 454450 555360 '+
  '42363d 634f51 896d6d 987c77 407050 79b879 b3e69c efffe4 '+
  '862d49 e15362 ff8c83 ffd18c 7edbd1 939bb9 c7d2e3 182231 e4e5ef').split(' ').map(s=>Buffer.from(s,'hex'))
 const size=80,count=12
 const states=['IDLE','PURRING','TYPING','SLEEPING','VIBING','WATCHING','DRAGGED','STRETCHING','TYPING_MUSIC','YAWN','GROOM','WAVE']
-if(knight)states.push(...knight.extra)
-const timing=knight?.timing||[[440,260,240,260,260,220,90,110,80,240,280,400],160,80,360,120,240,100,60,80,
+const timing=[[440,260,240,260,260,220,90,110,80,240,280,400],160,80,360,120,240,100,60,80,
  [140,120,110,100,110,160,230,150,120,110,150,190],
  [160,120,110,130,160,120,130,150,110,120,140,160],
  [90,80,80,100,100,110,100,110,90,90,90,100]]
@@ -266,9 +264,9 @@ function montage(grid,scale,bg=0){
  return [w,h,out]
 }
 png(name+'.png',...montage(rows,1))
-const poses=knight?[0,5,10].map(n=>rows.slice(n,n+5).map((r,k)=>r[[0,5,0,2,3,2,0,8,3,5,7,6,6,7,5][n+k]])):[rows.slice(0,3).map(r=>r[0]),rows.slice(3,6).map(r=>r[2]),rows.slice(6,9).map(r=>r[4]),rows.slice(9).map(r=>r[6])]
+const poses=[rows.slice(0,3).map(r=>r[0]),rows.slice(3,6).map(r=>r[2]),rows.slice(6,9).map(r=>r[4]),rows.slice(9).map(r=>r[6])]
 png(prefix+'poses.png',...montage(poses,4,24))
-fs.writeFileSync(name+'.json',JSON.stringify({image:name+'.png',frameWidth:80,frameHeight:80,anchor:[40,76],gaze:looks.map(mask=>png(null,mask[0].length,mask.length,Buffer.from([...mask.join('')].map(v=>parseInt(v,16)))).toString('base64')),animations:Object.fromEntries(states.map((name,m)=>[name,{row:m,title:knight?.titles[m],head:heads[m],eyes:eyes[m],loop:m<9,durationsMs:rows[m].map((_,i)=>timing[m][i]||timing[m])}]))},null,2))
+fs.writeFileSync(name+'.json',JSON.stringify({image:name+'.png',frameWidth:80,frameHeight:80,anchor:[40,76],gaze:looks.map(mask=>png(null,mask[0].length,mask.length,Buffer.from([...mask.join('')].map(v=>parseInt(v,16)))).toString('base64')),animations:Object.fromEntries(states.map((name,m)=>[name,{row:m,head:heads[m],eyes:eyes[m],loop:m<9,durationsMs:rows[m].map((_,i)=>timing[m][i]||timing[m])}]))},null,2))
 
 // Animated proof on a lavender background. GIF delay units are hundredths.
 function word(v){return [v&255,v>>8]}
@@ -296,14 +294,14 @@ function compress(data){
  return [...packed,0]
 }
 
-const columns=knight?5:companion?4:5
+const columns=companion?4:5
 let gif=[Buffer.from('GIF89a'),Buffer.from([...word(columns*160),...word(companion?480:160),244,0,0]),...colors,Buffer.alloc((32-colors.length)*3),Buffer.from('21ff0b4e45545343415045322e300301000000','hex')]
 // Show the same native-size eye tiles used by the live renderer.
 function sample(m,i,dir){
  const frame=Buffer.from(rows[m][i]),top=eyes[m][i]
  if(top!==null){
   const [x,y]=heads[m][i]
-  for(const d of (knight?[-7]:companion?[-11]:[-6,6]))looks[dir+(m===5?9:0)].forEach((row,j)=>{
+  for(const d of (companion?[-11]:[-6,6]))looks[dir+(m===5?9:0)].forEach((row,j)=>{
    for(let k=0;k<row.length;k++)if(row[k]!=='.')frame[(y+top+j)*size+x+d-3+k]=parseInt(row[k],16)
   })
  }
