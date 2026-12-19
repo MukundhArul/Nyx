@@ -40,7 +40,18 @@ Toothless shares Nyx’s 12 animation triggers. His ears flick, his wings unfold
 
 **Sprite Sheet** uses hand-drawn pixel frames and nine gaze positions, including a centered look. Closed eyes and foreground effects take priority over gaze. Hats hide during typing, music, and stretching.
 
-**Particle Generator** draws the original cat from pixel matrices with live effects. Select this mode for the seven cat coats — Black, Slate, Navy, Espresso, Tuxedo, Ginger, and Calico. Switching back restores your sprite character.
+**Particle Generator** draws Nyx from a shared pixel model with spring motion for the head, gaze, paws and body. The same headphones follow the ears while Nyx listens to music and types. Choose from seven coats — Black, Slate, Navy, Espresso, Tuxedo, Ginger, and Calico. Switching back restores your sprite character.
+
+### Play with Nyx in Particle Generator mode
+
+Choose **Settings → Appearance → Particle Generator**. Nyx follows the cursor with a small head tilt and eye movement while keeping its feet planted. Use **Particle play (pet, scroll)** in the tray menu to toggle the two gestures below. Both are enabled by default.
+
+| Gesture | Reaction |
+| --- | --- |
+| Rub the forehead side to side without clicking | Nyx closes its eyes and purrs with floating hearts. |
+| Scroll vertically in another app | Nyx paws at a paper roll. Reverse the wheel to change the feed direction. |
+
+Typing, dragging, sleep and stretches take priority. The gestures are inspired by [Comnyang's showcase](https://comnyang.com/en). [particle_cat.py](particle_cat.py) draws the cat and [particle_play.py](particle_play.py) handles petting and scrolling.
 
 By default, stretch reminders run every 30 minutes and water reminders every 60 minutes. Pomodoro starts disabled and uses 25-minute focus sessions with five-minute breaks. The companion normally falls asleep after about 30 seconds of inactivity. Music and video detection can keep it awake.
 

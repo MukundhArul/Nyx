@@ -21,6 +21,8 @@ from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QTimer, pyqtSignal, QThread
 from pynput import mouse, keyboard
 # pyrefly: ignore [missing-import]
 import pygetwindow as gw
+from particle_play import ParticlePlay
+from particle_cat import ParticleCat
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
@@ -28,6 +30,7 @@ SETTINGS_FILE = os.path.join(APP_DIR, "settings.json")
 SPRITE_CHARACTERS = {"nyx": "Nyx", "toothless": "Toothless"}
 DEFAULT_SETTINGS = {
     "render_mode": "sheet",
+    "particle_play": True,
     "sprite_character": "nyx",
     "scale_factor": 3.0,
     "react_to_typing": True,
@@ -219,1202 +222,13 @@ COAT_PRESETS = {
     }
 }
 
-MATRIX_COLORS = {
-    'P': QColor(26, 26, 26),     # Comnyang official dark body (#1A1A1A, overridden by settings)
-    'W': QColor(255, 255, 255),  # Pure white eyes, whiskers, markings
-    'B': QColor(10, 10, 10),     # Dark pupil / mouth
-    'K': QColor(153, 151, 151),  # Official keycap top (#999797)
-    'k': QColor(96, 94, 94),     # Official keycap side bevel (#605E5E)
-    'D': QColor(34, 34, 34),     # Official keycap bottom bevel (#222222)
-    'S': QColor(20, 20, 20),     # Outline / shading
-    'N': QColor(255, 140, 165),  # Pink nose & inner ears
-    'M': QColor(255, 75, 95),    # Coral red headphones
+# Original grid sizes keep the sprite renderer's shadows and drag pivot stable.
+SHEET_GRIDS = {
+    "IDLE": (32, 33), "PURRING": (32, 33), "WATCHING": (32, 33),
+    "VIBING": (32, 33), "TYPING": (46, 41), "TYPING_MUSIC": (46, 41),
+    "DRAGGED": (32, 39), "STRETCHING": (55, 37), "SLEEPING": (32, 33),
 }
 
-def is_eye_pupil(anim_name, r, c):
-    """Accurately identifies pupil pixels (char 'P' inside eye white ring) across all animations."""
-    if anim_name in ["IDLE", "VIBING", "WATCHING"]:
-        return (9 <= r <= 11) and ((7 <= c <= 9) or (18 <= c <= 20))
-    elif anim_name in ["TYPING", "TYPING_MUSIC"]:
-        return (12 <= r <= 14) and ((12 <= c <= 14) or (21 <= c <= 23))
-    elif anim_name == "DRAGGED":
-        return (9 <= r <= 11) and ((7 <= c <= 8) or (19 <= c <= 20))
-    elif anim_name == "STRETCHING":
-        return (15 <= r <= 17) and ((9 <= c <= 11) or (20 <= c <= 22))
-    elif anim_name == "PURRING":
-        return (9 <= r <= 10) and ((7 <= c <= 9) or (18 <= c <= 20))
-    return False
-
-def is_eye_protected_zone(anim_name, r, c):
-    """Zone around eyes and face that should NEVER be overlaid by stripes or patches."""
-    if anim_name in ["IDLE", "VIBING", "WATCHING", "PURRING"]:
-        return (8 <= r <= 15) and (5 <= c <= 23)
-    elif anim_name in ["TYPING", "TYPING_MUSIC"]:
-        return (11 <= r <= 15) and (10 <= c <= 26)
-    elif anim_name == "DRAGGED":
-        return (8 <= r <= 13) and (5 <= c <= 23)
-    elif anim_name == "STRETCHING":
-        return (14 <= r <= 18) and (7 <= c <= 25)
-    return False
-
-def is_typing_keycap_bevel(frame_idx, r, c):
-    """Dark 3D keycap shadow pixels encoded as 'P' in TYPING/TYPING_MUSIC frames."""
-    if frame_idx == 0:
-        if (r == 34 and c == 18) or (35 <= r <= 40 and 15 <= c <= 18):
-            return True
-        if 37 <= r <= 40 and 35 <= c <= 38:
-            return True
-    else:
-        if (27 <= r <= 29 and 18 <= c <= 19) or (30 <= r <= 35 and 17 <= c <= 19) or (36 <= r <= 40 and 15 <= c <= 18):
-            return True
-        if 37 <= r <= 40 and 35 <= c <= 38:
-            return True
-    return False
-
-MATRIX_FRAMES = {
-'IDLE': [
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW....WWW.",
-            "....WWPPPPPPPPPPPPPPPWW....WPPPW",
-            "....WPPPPPPPPPPPPPPPPPWW...WPPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW.....WWW",
-            "....WWPPPPPPPPPPPPPPPWW.....WPPW",
-            "....WPPPPPPPPPPPPPPPPPWW....WPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW....WPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW...WWW..",
-            "....WWPPPPPPPPPPPPPPPWW...WPPPW.",
-            "....WPPPPPPPPPPPPPPPPPWW..WPPPW.",
-            "...WWPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW....WWW.",
-            "....WWPPPPPPPPPPPPPPPWW....WPPPW",
-            "....WPPPPPPPPPPPPPPPPPWW...WPPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-    ],
-    'TYPING': [
-        [
-            "..............P..........P....................",
-            ".............PP.........PPP...................",
-            "............PPPP........PPPP..................",
-            "............PPPPP......PPPPP..................",
-            "...........PPPPPPPPPPPPPPPPP..................",
-            "...........PPPPPPPPPPPPPPPPP..................",
-            "...........PPPPPPPPPPPPPPPPP..................",
-            "...........PPPPPPPPPPPPPPPPPP.................",
-            "..........PPPPPPPPPPPPPPPPPPPP................",
-            "..........PPPPPPPPPPPPPPPPPPPP...........PP...",
-            ".........PPPPPPPPPPPPPPPPPPPPPP.........PPPP..",
-            ".........PPPWWWPPPPPPWWWPPPPPPPPP.......PPPPP.",
-            ".........PPWPPPWPPPPWPPPWPPPPPPPPP......PPPPP.",
-            ".........PPWPPPWPPPPWPPPWPPPPPPPPPP......PPPP.",
-            ".....PPPPPPWPPPWPPPPWPPPWPPPPPPPPPPP....PPPPP.",
-            "..........PPWWWPPPPPPWWWPPPPPPPPPPPPP.PPPPPPP.",
-            "..........PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP..",
-            "......PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP...",
-            "..........PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.....",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPP........",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "............PPPPPPP.PPPPPPPPPPPKKKKKKKP.......",
-            "............PPPPPPP..PPPKPPPPPPKKKKKKKK.......",
-            "............PPPPPPP..PPKKPPPPPPKKKKKKKKP......",
-            "...........PPPPPPPP..PPKPPPPPPPKKKKKKKKP......",
-            ".....KKKKKKPPPPPPPP..PKKPPPPPPPKKKKKKKPP......",
-            "....KKKKKKKPPPPPPPk..PKKPPPPPPkKKKKKKKPP......",
-            "...KKKKKKKKPPPPPPPKP.KKKKPPPPPKKKKKKKKPP......",
-            "...KKKKKKKPPPPPPPPKP.KKKKKKKKKKKKKKKKPPP......",
-            "..KKKKKKKKPPPPPPPPPPWKKKKKKKKKKKKKKKWPPP......",
-            "..KKKKKKKKPPPPPPPKP.KWKKKKKKKKKKKKKWPPP.......",
-            ".KKKKKKKKKPPPPPPKKP.kKWWWWWWWWWWWWWKPPP.......",
-            ".KKKKKKKKKKKKKKKKPP.kkkkkkkkkkkkkkkkPPP.......",
-            "WKKKKKKKKKKKKKKKWP..kkkkkkkkkkkkkkkkPP........",
-            "KWKKKKKKKKKKKKKWPP..kkkkkkkkkkkkkkkkPP........",
-            "kKWWWWWWWWWWWWWKP...kkkkkkkkkkkkkkkkP.........",
-            ".kkkkkkkkkkkkkkPP....kkkkkkkkkkkkkkPP.........",
-            "..kkkkkkkkkkkkkP......kkkkkkkkkkkkkP..........",
-        ],
-        [
-            "..............P..........P....................",
-            ".............PP.........PPP...................",
-            "............PPPP........PPPP..................",
-            "............PPPPP......PPPPP..................",
-            "...........PPPPPPPPPPPPPPPPP..................",
-            "...........PPPPPPPPPPPPPPPPP..................",
-            "...........PPPPPPPPPPPPPPPPP..................",
-            "...........PPPPPPPPPPPPPPPPPP.................",
-            "..........PPPPPPPPPPPPPPPPPPPP................",
-            "..........PPPPPPPPPPPPPPPPPPPP................",
-            ".........PPPPPPPPPPPPPPPPPPPPPP...............",
-            ".........PPPWWWPPPPPPWWWPPPPPPPPP.........PP..",
-            ".........PPWPPPWPPPPWPPPWPPPPPPPPP.......PPPP.",
-            ".........PPWPPPWPPPPWPPPWPPPPPPPPPP......PPPPP",
-            "......PPPPPWPPPWPPPPWPPPWPPPPPPPPPPP.....PPPPP",
-            "..........PPWWWPPPPPPWWWPPPPPPPPPPPPP.....PPPP",
-            ".......PPPPPPPPPPPPPPPPPPPPPPPPPPPPPP....PPPPP",
-            "..........PPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPP",
-            "..........PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP..",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPPPPP....",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "...........PPPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "...........PPPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            ".....KKKKKKPPPPPPPP.PPPPPPPPPPPPPPPPPPP.......",
-            "....KKKKKKKPPPPPPPK..PPPPPPPPPPPPPPPPPP.......",
-            "...KKKKKKKPPPPPPPPKP.PPPPPPPPPPPPPPPPPP.......",
-            "...KKKKKKKPPPPPPPPKP.PPPPPPPPPPPPPPPPPP.......",
-            "..KKKKKKKKPPPPPPPKPP.PPPPPPPPPPKKKKKKKP.......",
-            "..KKKKKKKKPPPPPPKKPP.PPPPPPPPPPKKKKKKKK.......",
-            ".KKKKKKKKKKKKKKKKKPP.PPKPPPPPPKKKKKKKKKP......",
-            ".KKKKKKKKKKKKKKKKPPP.PPKPPPPPPKKKKKKKKKP......",
-            "WKKKKKKKKKKKKKKKWPPP.PKKPPPPPPKKKKKKKKPP......",
-            "KWKKKKKKKKKKKKKWPPP..PKPPPPPPPKKKKKKKKP.......",
-            "kKWWWWWWWWWWWWWKPPP..KKPPPPPPPKKKKKKKKP.......",
-            "kkkkkkkkkkkkkkkkPPP..KKPPPPPPkKKKKKKKPP.......",
-            "kkkkkkkkkkkkkkkkPP..WKKKPPPPPKKKKKKKWP........",
-            "kkkkkkkkkkkkkkkkPP..KWKKKKKKKKKKKKKWPP........",
-            "kkkkkkkkkkkkkkkkP...kKWWWWWWWWWWWWWKP.........",
-            ".kkkkkkkkkkkkkkPP....kkkkkkkkkkkkkkPP.........",
-            "..kkkkkkkkkkkkkP......kkkkkkkkkkkkkP..........",
-        ],
-    ],
-    'TYPING_MUSIC': [
-        [
-            "..............P..........P....................",
-            ".............PP.........PPP...................",
-            "............PPPPWWWWWWWWWPPP..................",
-            "............PPPWMMMMMMMMMWPP..................",
-            "........WWWWPPWMPPPPPPPPPMWWWWW...............",
-            ".......WMMMMWMPPPPPPPPPPPPWMMMMW..............",
-            ".......WMMMMWPPPPPPPPPPPPPWMMMMW..............",
-            ".......WMMMMWPPPPPPPPPPPPPWMMMMW..............",
-            ".......WMMMMWPPPPPPPPPPPPPWMMMMW..............",
-            "........WWWWPPPPPPPPPPPPPPPWWWW..........PP...",
-            ".........PPPPPPPPPPPPPPPPPPPPPP.........PPPP..",
-            ".........PPPWWWPPPPPPWWWPPPPPPPPP.......PPPPP.",
-            ".........PPWPPPWPPPPWPPPWPPPPPPPPP......PPPPP.",
-            ".........PPWPPPWPPPPWPPPWPPPPPPPPPP......PPPP.",
-            ".....PPPPPPWPPPWPPPPWPPPWPPPPPPPPPPP....PPPPP.",
-            "..........PPWWWPPPPPPWWWPPPPPPPPPPPPP.PPPPPPP.",
-            "..........PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP..",
-            "......PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP...",
-            "..........PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.....",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPP........",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "............PPPPPPP.PPPPPPPPPPPKKKKKKKP.......",
-            "............PPPPPPP..PPPKPPPPPPKKKKKKKK.......",
-            "............PPPPPPP..PPKKPPPPPPKKKKKKKKP......",
-            "...........PPPPPPPP..PPKPPPPPPPKKKKKKKKP......",
-            ".....KKKKKKPPPPPPPP..PKKPPPPPPPKKKKKKKPP......",
-            "....KKKKKKKPPPPPPPk..PKKPPPPPPkKKKKKKKPP......",
-            "...KKKKKKKKPPPPPPPKP.KKKKPPPPPKKKKKKKKPP......",
-            "...KKKKKKKPPPPPPPPKP.KKKKKKKKKKKKKKKKPPP......",
-            "..KKKKKKKKPPPPPPPPPPWKKKKKKKKKKKKKKKWPPP......",
-            "..KKKKKKKKPPPPPPPKP.KWKKKKKKKKKKKKKWPPP.......",
-            ".KKKKKKKKKPPPPPPKKP.kKWWWWWWWWWWWWWKPPP.......",
-            ".KKKKKKKKKKKKKKKKPP.kkkkkkkkkkkkkkkkPPP.......",
-            "WKKKKKKKKKKKKKKKWP..kkkkkkkkkkkkkkkkPP........",
-            "KWKKKKKKKKKKKKKWPP..kkkkkkkkkkkkkkkkPP........",
-            "kKWWWWWWWWWWWWWKP...kkkkkkkkkkkkkkkkP.........",
-            ".kkkkkkkkkkkkkkPP....kkkkkkkkkkkkkkPP.........",
-            "..kkkkkkkkkkkkkP......kkkkkkkkkkkkkP..........",
-        ],
-        [
-            "..............P..........P....................",
-            ".............PP.........PPP...................",
-            "............PPPPWWWWWWWWWPPP..................",
-            "............PPPWMMMMMMMMMWPP..................",
-            "........WWWWPPWMPPPPPPPPPMWWWWW...............",
-            ".......WMMMMWMPPPPPPPPPPPPWMMMMW..............",
-            ".......WMMMMWPPPPPPPPPPPPPWMMMMW..............",
-            ".......WMMMMWPPPPPPPPPPPPPWMMMMW..............",
-            ".......WMMMMWPPPPPPPPPPPPPWMMMMW..............",
-            "........WWWWPPPPPPPPPPPPPPPWWWW...............",
-            ".........PPPPPPPPPPPPPPPPPPPPPP...............",
-            ".........PPPWWWPPPPPPWWWPPPPPPPPP.........PP..",
-            ".........PPWPPPWPPPPWPPPWPPPPPPPPP.......PPPP.",
-            ".........PPWPPPWPPPPWPPPWPPPPPPPPPP......PPPPP",
-            "......PPPPPWPPPWPPPPWPPPWPPPPPPPPPPP.....PPPPP",
-            "..........PPWWWPPPPPPWWWPPPPPPPPPPPPP.....PPPP",
-            ".......PPPPPPPPPPPPPPPPPPPPPPPPPPPPPP....PPPPP",
-            "..........PPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPP",
-            "..........PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP..",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPPPPP....",
-            "............PPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "...........PPPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            "...........PPPPPPPPPPPPPPPPPPPPPPPPPPPP.......",
-            ".....KKKKKKPPPPPPPP.PPPPPPPPPPPPPPPPPPP.......",
-            "....KKKKKKKPPPPPPPK..PPPPPPPPPPPPPPPPPP.......",
-            "...KKKKKKKPPPPPPPPKP.PPPPPPPPPPPPPPPPPP.......",
-            "...KKKKKKKPPPPPPPPKP.PPPPPPPPPPPPPPPPPP.......",
-            "..KKKKKKKKPPPPPPPKPP.PPPPPPPPPPKKKKKKKP.......",
-            "..KKKKKKKKPPPPPPKKPP.PPPPPPPPPPKKKKKKKK.......",
-            ".KKKKKKKKKKKKKKKKKPP.PPKPPPPPPKKKKKKKKKP......",
-            ".KKKKKKKKKKKKKKKKPPP.PPKPPPPPPKKKKKKKKKP......",
-            "WKKKKKKKKKKKKKKKWPPP.PKKPPPPPPKKKKKKKKPP......",
-            "KWKKKKKKKKKKKKKWPPP..PKPPPPPPPKKKKKKKKP.......",
-            "kKWWWWWWWWWWWWWKPPP..KKPPPPPPPKKKKKKKKP.......",
-            "kkkkkkkkkkkkkkkkPPP..KKPPPPPPkKKKKKKKPP.......",
-            "kkkkkkkkkkkkkkkkPP..WKKKPPPPPKKKKKKKWP........",
-            "kkkkkkkkkkkkkkkkPP..KWKKKKKKKKKKKKKWPP........",
-            "kkkkkkkkkkkkkkkkP...kKWWWWWWWWWWWWWKP.........",
-            ".kkkkkkkkkkkkkkPP....kkkkkkkkkkkkkkPP.........",
-            "..kkkkkkkkkkkkkP......kkkkkkkkkkkkkP..........",
-        ],
-    ],
-'PURRING': [
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPWWPPPPPPWPWWPPPW........",
-            "...WPWWPPWPPPPPPWPPWWPPWW.......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW....WWW.",
-            "....WWPPPPPPPPPPPPPPPWW....WPPPW",
-            "....WPPPPPPPPPPPPPPPPPWW...WPPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPWWPPPPPPWPWWPPPW........",
-            "...WPWWPPWPPPPPPWPPWWPPWW.......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW.....WWW",
-            "....WWPPPPPPPPPPPPPPPWW.....WPPW",
-            "....WPPPPPPPPPPPPPPPPPWW....WPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW....WPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPWWPPPPPPWPWWPPPW........",
-            "...WPWWPPWPPPPPPWPPWWPPWW.......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW...WWW..",
-            "....WWPPPPPPPPPPPPPPPWW...WPPPW.",
-            "....WPPPPPPPPPPPPPPPPPWW..WPPPW.",
-            "...WWPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-    ],
-    'SLEEPING': [
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPPPPPPPPPPPPPPPPPW........",
-            "...WPPWWWWPPPPPPPWWWWPPW........",
-            "...WPPPPPPPPPPPPPPPPPPPPW.......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW....WWW.",
-            "....WWPPPPPPPPPPPPPPPWW....WPPPW",
-            "....WPPPPPPPPPPPPPPPPPWW...WPPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPPPPPPPPPPPPPPPPPW........",
-            "...WPPWWWWPPPPPPPWWWWPPW........",
-            "...WPPPPPPPPPPPPPPPPPPPPW.......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW.....WWW",
-            "....WWPPPPPPPPPPPPPPPWW.....WPPW",
-            "....WPPPPPPPPPPPPPPPPPWW....WPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW....WPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-    ],
-'DRAGGED': [
-        [
-            ".......WWW........WWW...........",
-            "......WWPWW......WWPWW..........",
-            ".....WWPPWW......WWPPWW.........",
-            ".....WPPPPWWWWWWWWPPPPW.........",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPPPPPPPPPPPPPPPPPWW.......",
-            "...WPPWWWWPPPPPPPPWWWWPPW.......",
-            "WWWWPPWPPWPPPPPPPPWPPWPPWWWW....",
-            "WPPPWPPWPPWPPPPPPWPPWPPWPPPW....",
-            "WWWWPPWPPWPPWWWWPPWPPWPPWWWW....",
-            "...WPPWWWW.WWBBWW.WWWWPPW.......",
-            "...WWPPPPP.WBBBBW.PPPPPWW.......",
-            "WWWWPPPPPP.WWWWWW.PPPPPPWWWW....",
-            "WPPPWPPPPPPPPPPPPPPPPPPWPPPW....",
-            "WWWWPPPPPPPPPPPPPPPPPPPPWWWW....",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            ".....WPPPPPPPPPPPPPPPPW.........",
-            ".....WWPPPPPPPPPPPPPPWW.........",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            "...WWPPPPPPPPPPPPPPPPPPWW.......",
-            "...WPPWPPPPPPPPPPPPPPWPPW.......",
-            "...WPPWPPPPPPPPPPPPPPWPPW.......",
-            "...WWPWPPPPPPPPPPPPPPWPWW.......",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            ".....WPPPPPPPPPPPPPPPPW.........",
-            "......WPPPPPPPPPPPPPPW..........",
-            "......WPPPPPPPPPPPPPPW...WWW....",
-            ".....WPPPPPPPPPPPPPPPPW.WPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPWWPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WPPPPPPPPPPPPPPPPPPPPPW.....",
-            ".....WPPPPPPPPPPPPPPPPPPPW......",
-            ".....WPPPPPPWWWWPPPPPPW.........",
-            ".....WPPPPPW....WPPPPPW.........",
-            ".....WPPPPPW.....WWWWW..........",
-            ".....WPPPPPW....................",
-            "......WWWWW.....................",
-        ],
-        [
-            ".......WWW........WWW...........",
-            "......WWPWW......WWPWW..........",
-            ".....WWPPWW......WWPPWW.........",
-            ".....WPPPPWWWWWWWWPPPPW.........",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPPPPPPPPPPPPPPPPPWW.......",
-            "...WPPWWWWPPPPPPPPWWWWPPW.......",
-            "WWWWPPWPPWPPPPPPPPWPPWPPWWWW....",
-            "WPPPWPPWPPWPPPPPPWPPWPPWPPPW....",
-            "WWWWPPWPPWPPWWWWPPWPPWPPWWWW....",
-            "...WPPWWWW.WWBBWW.WWWWPPW.......",
-            "...WWPPPPP.WBBBBW.PPPPPWW.......",
-            "WWWWPPPPPP.WWWWWW.PPPPPPWWWW....",
-            "WPPPWPPPPPPPPPPPPPPPPPPWPPPW....",
-            "WWWWPPPPPPPPPPPPPPPPPPPPWWWW....",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            ".....WPPPPPPPPPPPPPPPPW.........",
-            ".....WWPPPPPPPPPPPPPPWW.........",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            "...WWPPPPPPPPPPPPPPPPPPWW.......",
-            "...WPPWPPPPPPPPPPPPPPWPPW.......",
-            "...WPPWPPPPPPPPPPPPPPWPPW.......",
-            "...WWPWPPPPPPPPPPPPPPWPWW.......",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            ".....WPPPPPPPPPPPPPPPPW.........",
-            "......WPPPPPPPPPPPPPPW..........",
-            "......WPPPPPPPPPPPPPPW....WWW...",
-            ".....WPPPPPPPPPPPPPPPPW..WPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPW.WPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPWWPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".....WPPPPPPPPPPPPPPPPPPPW......",
-            ".....WPPPPPPWWWWPPPPPPW.........",
-            ".....WPPPPPW....WPPPPPW.........",
-            ".....WPPPPPW....WPPPPPW.........",
-            "......WWWWW......WWWWW..........",
-            "................................",
-        ],
-        [
-            ".......WWW........WWW...........",
-            "......WWPWW......WWPWW..........",
-            ".....WWPPWW......WWPPWW.........",
-            ".....WPPPPWWWWWWWWPPPPW.........",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPPPPPPPPPPPPPPPPPWW.......",
-            "...WPPWWWWPPPPPPPPWWWWPPW.......",
-            "WWWWPPWPPWPPPPPPPPWPPWPPWWWW....",
-            "WPPPWPPWPPWPPPPPPWPPWPPWPPPW....",
-            "WWWWPPWPPWPPWWWWPPWPPWPPWWWW....",
-            "...WPPWWWW.WWBBWW.WWWWPPW.......",
-            "...WWPPPPP.WBBBBW.PPPPPWW.......",
-            "WWWWPPPPPP.WWWWWW.PPPPPPWWWW....",
-            "WPPPWPPPPPPPPPPPPPPPPPPWPPPW....",
-            "WWWWPPPPPPPPPPPPPPPPPPPPWWWW....",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            ".....WPPPPPPPPPPPPPPPPW.........",
-            ".....WWPPPPPPPPPPPPPPWW.........",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            "...WWPPPPPPPPPPPPPPPPPPWW.......",
-            "...WPPWPPPPPPPPPPPPPPWPPW.......",
-            "...WPPWPPPPPPPPPPPPPPWPPW.......",
-            "...WWPWPPPPPPPPPPPPPPWPWW.......",
-            "....WWPPPPPPPPPPPPPPPPWW........",
-            ".....WPPPPPPPPPPPPPPPPW.........",
-            "......WPPPPPPPPPPPPPPW..........",
-            "......WPPPPPPPPPPPPPPW.....WWW..",
-            ".....WPPPPPPPPPPPPPPPPW...WPPPW.",
-            "....WPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "....WPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".....WPPPPPPPPPPPPPPPPPPPW......",
-            ".....WPPPPPPWWWWPPPPPPW.........",
-            ".....WPPPPPW....WPPPPPW.........",
-            "......WWWWW.....WPPPPPW.........",
-            "................WPPPPPW.........",
-            ".................WWWWW..........",
-        ],
-    ],
-'VIBING': [
-        [
-            ".......WWW.......WWW............",
-            "......WWPWWWWWWWWWPWW...........",
-            ".....WWPPWMMMMMMMMWPWW..........",
-            ".....WPPWMWWWWWWWPMWPW..........",
-            "..WWWWMWMPPPPPPPPPPMWMWWWW......",
-            ".WMMMWPPPPPPPPPPPPPPPWWMMMW.....",
-            ".WMMMWPPPPPPPPPPPPPPPPWMMMW.....",
-            ".WMMMWPPPPPPPPPPPPPPPPWMMMW.....",
-            "..WWWWPWWWPPPPPPPWWWPPWWWW......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW....WWW.",
-            "....WWPPPPPPPPPPPPPPPWW....WPPPW",
-            "....WPPPPPPPPPPPPPPPPPWW...WPPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPWWWWWWWWWPWW...........",
-            ".....WWPPWMMMMMMMMWPWW..........",
-            ".....WPPWMWWWWWWWPMWPW..........",
-            "..WWWWMWMPPPPPPPPPPMWMWWWW......",
-            ".WMMMWPPPPPPPPPPPPPPPWWMMMW.....",
-            ".WMMMWPPPPPPPPPPPPPPPPWMMMW.....",
-            ".WMMMWPPPPPPPPPPPPPPPPWMMMW.....",
-            "..WWWWPWWWPPPPPPPWWWPPWWWW......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW.....WWW",
-            "....WWPPPPPPPPPPPPPPPWW.....WPPW",
-            "....WPPPPPPPPPPPPPPPPPWW....WPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW....WPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPWWWWWWWWWPWW...........",
-            ".....WWPPWMMMMMMMMWPWW..........",
-            ".....WPPWMWWWWWWWPMWPW..........",
-            "..WWWWMWMPPPPPPPPPPMWMWWWW......",
-            ".WMMMWPPPPPPPPPPPPPPPWWMMMW.....",
-            ".WMMMWPPPPPPPPPPPPPPPPWMMMW.....",
-            ".WMMMWPPPPPPPPPPPPPPPPWMMMW.....",
-            "..WWWWPWWWPPPPPPPWWWPPWWWW......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW...WWW..",
-            "....WWPPPPPPPPPPPPPPPWW...WPPPW.",
-            "....WPPPPPPPPPPPPPPPPPWW..WPPPW.",
-            "...WWPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPWWWWWWWWWPWW...........",
-            ".....WWPPWMMMMMMMMWPWW..........",
-            ".....WPPWMWWWWWWWPMWPW..........",
-            "..WWWWMWMPPPPPPPPPPMWMWWWW......",
-            ".WMMMWPPPPPPPPPPPPPPPWWMMMW.....",
-            ".WMMMWPPPPPPPPPPPPPPPPWMMMW.....",
-            ".WMMMWPPPPPPPPPPPPPPPPWMMMW.....",
-            "..WWWWPWWWPPPPPPPWWWPPWWWW......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW....WWW.",
-            "....WWPPPPPPPPPPPPPPPWW....WPPPW",
-            "....WPPPPPPPPPPPPPPPPPWW...WPPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-    ],
-'WATCHING': [
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW....WWW.",
-            "....WWPPPPPPPPPPPPPPPWW....WPPPW",
-            "....WPPPPPPPPPPPPPPPPPWW...WPPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPWW.....WWPWW...........",
-            ".....WWPPWW.....WWPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW.....WWW",
-            "....WWPPPPPPPPPPPPPPPWW.....WPPW",
-            "....WPPPPPPPPPPPPPPPPPWW....WPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW....WPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW...WWW..",
-            "....WWPPPPPPPPPPPPPPPWW...WPPPW.",
-            "....WPPPPPPPPPPPPPPPPPWW..WPPPW.",
-            "...WWPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-        [
-            ".......WWW.......WWW............",
-            "......WWPW......WWPWW...........",
-            ".....WWPPWW.....WPPPWW..........",
-            ".....WPPPPWWWWWWWPPPPW..........",
-            "....WWPPPPPPPPPPPPPPPW..........",
-            "....WPPPPPPPPPPPPPPPPWW.........",
-            "....WPPPPPPPPPPPPPPPPPWW........",
-            "....WPPPPPPPPPPPPPPPPPPW........",
-            "...WWPPWWWPPPPPPPWWWPPPW........",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "...WPPWPPPWPPPPPPWPPPWPPW.......",
-            "WWWWPPWPPPWPPPPPPWPPPWPPWWWW....",
-            "...WPPPWWWPPPPPPPPWWWPPPPW......",
-            "WWWWPPPPPPPPPPPPPPPPPPPPPWWWW...",
-            "...WPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW......",
-            "....WPPPPPPPPPPPPPPPPPWW....WWW.",
-            "....WWPPPPPPPPPPPPPPPWW....WPPPW",
-            "....WPPPPPPPPPPPPPPPPPWW...WPPPW",
-            "...WWPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW...WPPPW",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPW..WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPW.WPPPW.",
-            "...WPPPPPPPPPPPPPPPPPPPPWWPPPW..",
-            "...WWPPPPPPPPPPPPPPPPPPPPPPPPW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WPPPPPPPPPPPPPPPPPPPPPPW....",
-            "....WWWWPPPPPPPPPPPPWWWWWWWW....",
-            ".....WWWPPPPWWWWPPPPWWWW........",
-            ".......WPPPPW..WPPPPW...........",
-            ".......WWWWWW..WWWWWW...........",
-        ],
-    ],
-    'STRETCHING': [
-        [
-            ".......................................................",
-            ".........WWW........WWW................................",
-            "........WWPWW......WWPWW...............................",
-            ".......WWPPWWW....WWPPPWW.......................WWWW...",
-            ".......WPPPPWW....WWPPPPW........WWWWWWW.......WWPPWW..",
-            "......WWPPPPPWWWWWWPPPPPW......WWWPPPPPWWW.....WPPPPWW.",
-            "......WPPPPPPPPPPPPPPPPPW....WWWPPPPPPPPPWWW...WPPPPPW.",
-            "......WPPPPPPPPPPPPPPPPPW...WWPPPPPPPPPPPPPW...WPPPPPW.",
-            "......WPPPPPPPPPPPPPPPPPWWWWWPPPPPPPPPPPPPPWW..WWPPPPW.",
-            ".....WWPPPPPPPPPPPPPPPPPPWWPPPPPPPPPPPPPPPPPWWWWPPPPPW.",
-            ".....WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWWPPPPPPPW.",
-            "....WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW.",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWWW...",
-            "....WPPPPWWWWPPPPPPPWWWWPPPPPPPPPPPPPPPPPPPPPPWWWW.....",
-            "WWWWWWPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPPW........",
-            "....WPPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPPW........",
-            "WWWWWWPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPPW........",
-            "....WPPPPWWWWPPPPPPPWWWWPPPPPPPPPPPPPPPPPPPPPPW........",
-            "....WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW........",
-            ".....WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW........",
-            ".....WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW.........",
-            "......WWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW.........",
-            "........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW.........",
-            ".........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW.........",
-            ".........WPPPPPPPWWPPPPPPPWWWWPPPPPPWWPPPPPPPW.........",
-            ".........WPPPPPPPWWPPPPPPPWPWWPPPPPPWWPPPPPPPW.........",
-            "........WWPPPPPPPWWPPPPPPPPWWPPPPPPPWWPPPPPPPW.........",
-            "........WPPPPPPPPPPPPPPPPPPWPPPPPPPPWWPPPPPPPW.........",
-            "........WPPPPPPPPPPPPPPPPWWWWPPPPPPWWPPPPPPPWW.........",
-            "........WPPPPPPPWWPPPPPPPWW.WPPPPPPW.WPPPPPPW..........",
-            ".......WWPPPPPPPWWPPPPPPWW..WPPPPPPW.WPPPPPPW..........",
-            ".......WPPPPPPPPPPPPPPPPW...WPPPPPPW.WPPPPPPW..........",
-            ".......WPPPPPPPWWPPPPPPPW...WWPPPPWW.WWPPPPWW..........",
-            ".......WPPPPPPPWWPPPPPPPW....WWWWWW...WWWWWW...........",
-            ".......WWPPPPPWWWWPPPPPWW..............................",
-            "........WWWWWWW..WWWWWWW...............................",
-        ],
-        [
-            "................................................WWWW...",
-            "...............................................WWPPWW..",
-            "...............................................WPPPPWW.",
-            "............WWW........WWW.....................WPPPPPW.",
-            "...........WWPWW......WWPWW.........WWWWWWW....WPPPPPW.",
-            "..........WWPPWWW....WWPPPPW......WWWPPPPPPWW..WWPPPPWW",
-            "..........WPPPPWW....WWPPPPW....WWWPPPPPPPPPWWWWPPPPPWW",
-            ".........WWPPPPPWWWWWWPPPPPW...WWPPPPPPPPPPPPPPPPPPPPWW",
-            ".........WPPPPPPPPPPPPPPPPPW.WWWPPPPPPPPPPPPPPPPPPPPPWW",
-            ".........WPPPPPPPPPPPPPPPPPWWWPPPPPPPPPPPPPPPPPPPPPPWW.",
-            ".........WPPPPPPPPPPPPPPPPPWPPPPPPPPPPPPPPPPPPPPPPWWW..",
-            "........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW....",
-            "........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW.....",
-            ".......WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WPPPPWWWWPPPPPPPWWWWPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWWWWPPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WPPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWWWWPPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WPPPPWWWWPPPPPPPWWWWPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            "........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            "........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            ".........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            "......WWPPPPPPPPPPPPPPPPPPWWWWWWWWWWPPPPPPWPPPPPW......",
-            ".....WWPPPPPPPPPPPPPPPPPPWW.......WWPPPPPWWPPPPPW......",
-            "....WWPPPPPPPPPPPPPPPPPPWW........WPPPPPPWWPPPPWW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW........WPPPPPPWWPPPPW.......",
-            "..WWPPPPPPPPPPPPPPPPPPPWW.........WPPPPPPWWPPPPW.......",
-            "..WPPPPPPPPPPPPPPPPPPPPW..........WPPPPPPWWPPPPW.......",
-            "..WPPPPPPPPPPPPPPPPPPPW...........WWPPPPPWWWPPPWW......",
-            "..WWPPPPPPPPPPPPPPPPPWW............WWWWWWW.WWWWWW......",
-            "...WWPPPPPPWWPPPPPPWWW.................................",
-            "....WWPPPPWWWWPPPPWW...................................",
-            ".....WWWWWW..WWWWWW....................................",
-            ".......................................................",
-        ],
-        [
-            "...............................................WWWW....",
-            "..............................................WWPPWW...",
-            "..............................................WPPPPWWW.",
-            "..............................................WPPPPPWW.",
-            "..............................................WPPPPPPW.",
-            "..............................................WWPPPPPW.",
-            ".............WWWW........WWW.........WWWWWWWW.WWPPPPPW.",
-            "............WWPPWW......WWPPWW......WWWPPPPPWWWPPPPPPW.",
-            "...........WWPPPWW.....WWPPPWW....WWPPPPPPPPPPPPPPPPWW.",
-            "...........WPPPPPWW...WWPPPPPW...WWPPPPPPPPPPPPPPPPWW..",
-            "..........WWPPPPPPWWWWWPPPPPPW.WWWPPPPPPPPPPPPPPPPWW...",
-            "..........WWPPPPPPPPPPPPPPPPPWWPPPPPPPPPPPPPPPPPPWW....",
-            "..........WWPPPPPPPPPPPPPPPPPWPPPPPPPPPPPPPPPPPPPWW....",
-            "..........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            "..........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            "..........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            "........WPPWWPPPPPPPPPPWWPPPPPPPPPPPPPPPPPPPPPPPPPWW...",
-            "....WWWWWPPPPWWPPPPPWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "........WPPPPPPWWPPWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WWWWWPPPPWWPPPPPWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "........WPPWWPPPPPPPPPPWWPPPPPPPPPPPPPPPPPPPPPPPPPWW...",
-            "........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            "..........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".......WWWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".....WWWPPPPPPPPPPPPPPPPPPPPWWWWWWWWWWPPPPPPWPPPPPW....",
-            "...WWWPPPPPPPPPPPPPPPPPPPPPWW.......WWPPPPPWWPPPPWW....",
-            "..WWPPPPPPPPPPPPPPPPPPPPPPWW........WWPPPPPWWPPPPW.....",
-            ".WWPPPPPPPPPPPPPPPPPPPPPWWW.........WPPPPPPWWPPPPW.....",
-            ".WPPPPPPPPPPPPPPPPPPPPPWW...........WPPPPPPWWPPPPW.....",
-            ".WPPPPPPPPPPPPPPPPPPPPWW............WWPPPPPWWWPPPWW....",
-            ".WWPPPPPPPPPPPPPPPPPPWW..............WWWWWWW..WWWWW....",
-            "..WWPPPPPPPWWPPPPPPWWW.................................",
-            "...WWWWPPPWWWWPPPPWW...................................",
-            "......WWWWW..WWWWWW....................................",
-            ".......................................................",
-        ],
-        [
-            "...............................................WWWW....",
-            "..............................................WWPPWW...",
-            "..............................................WPPPPWWW.",
-            "..............................................WPPPPPWW.",
-            "..............................................WPPPPPPW.",
-            "..............................................WWPPPPPW.",
-            ".............WWWW........WWW.........WWWWWWWW.WWPPPPPW.",
-            "............WWPPWW......WWPPWW......WWWPPPPPWWWPPPPPPW.",
-            "...........WWPPPWW.....WWPPPWW....WWPPPPPPPPPPPPPPPPWW.",
-            "...........WPPPPPWW...WWPPPPPW...WWPPPPPPPPPPPPPPPPWW..",
-            "..........WWPPPPPPWWWWWPPPPPPW.WWWPPPPPPPPPPPPPPPPWW...",
-            "..........WWPPPPPPPPPPPPPPPPPWWPPPPPPPPPPPPPPPPPPWW....",
-            "..........WWPPPPPPPPPPPPPPPPPWPPPPPPPPPPPPPPPPPPPWW....",
-            "..........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            "..........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            "..........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            "........WPPWWPPPPPPPPPPWWPPPPPPPPPPPPPPPPPPPPPPPPPWW...",
-            "....WWWWWPPPPWWPPPPPWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "........WPPPPPPWWPPWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "....WWWWWPPPPWWPPPPPWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW...",
-            "........WPPWWPPPPPPPPPPWWPPPPPPPPPPPPPPPPPPPPPPPPPWW...",
-            "........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            "..........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".......WWWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW....",
-            ".....WWWPPPPPPPPPPPPPPPPPPPPWWWWWWWWWWPPPPPPWPPPPPW....",
-            "...WWWPPPPPPPPPPPPPPPPPPPPPWW.......WWPPPPPWWPPPPWW....",
-            "..WWPPPPPPPPPPPPPPPPPPPPPPWW........WWPPPPPWWPPPPW.....",
-            ".WWPPPPPPPPPPPPPPPPPPPPPWWW.........WPPPPPPWWPPPPW.....",
-            ".WPPPPPPPPPPPPPPPPPPPPPWW...........WPPPPPPWWPPPPW.....",
-            ".WPPPPPPPPPPPPPPPPPPPPWW............WWPPPPPWWWPPPWW....",
-            ".WWPPPPPPPPPPPPPPPPPPWW..............WWWWWWW..WWWWW....",
-            "..WWPPPPPPPWWPPPPPPWWW.................................",
-            "...WWWWPPPWWWWPPPPWW...................................",
-            "......WWWWW..WWWWWW....................................",
-            ".......................................................",
-        ],
-        [
-            "................................................WWWW...",
-            "...............................................WWPPWW..",
-            "...............................................WPPPPWW.",
-            "............WWW........WWW.....................WPPPPPW.",
-            "...........WWPWW......WWPWW.........WWWWWWW....WPPPPPW.",
-            "..........WWPPWWW....WWPPPPW......WWWPPPPPPWW..WWPPPPWW",
-            "..........WPPPPWW....WWPPPPW....WWWPPPPPPPPPWWWWPPPPPWW",
-            ".........WWPPPPPWWWWWWPPPPPW...WWPPPPPPPPPPPPPPPPPPPPWW",
-            ".........WPPPPPPPPPPPPPPPPPW.WWWPPPPPPPPPPPPPPPPPPPPPWW",
-            ".........WPPPPPPPPPPPPPPPPPWWWPPPPPPPPPPPPPPPPPPPPPPWW.",
-            ".........WPPPPPPPPPPPPPPPPPWPPPPPPPPPPPPPPPPPPPPPPWWW..",
-            "........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW....",
-            "........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW.....",
-            ".......WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WPPPPWWWWPPPPPPPWWWWPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWWWWPPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WPPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPW......",
-            "...WWWWWPPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WPPPPWWWWPPPPPPPWWWWPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            "........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            "........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            ".........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            ".......WWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW......",
-            "......WWPPPPPPPPPPPPPPPPPPWWWWWWWWWWPPPPPPWPPPPPW......",
-            ".....WWPPPPPPPPPPPPPPPPPPWW.......WWPPPPPWWPPPPPW......",
-            "....WWPPPPPPPPPPPPPPPPPPWW........WPPPPPPWWPPPPWW......",
-            "...WWPPPPPPPPPPPPPPPPPPPWW........WPPPPPPWWPPPPW.......",
-            "..WWPPPPPPPPPPPPPPPPPPPWW.........WPPPPPPWWPPPPW.......",
-            "..WPPPPPPPPPPPPPPPPPPPPW..........WPPPPPPWWPPPPW.......",
-            "..WPPPPPPPPPPPPPPPPPPPW...........WWPPPPPWWWPPPWW......",
-            "..WWPPPPPPPPPPPPPPPPPWW............WWWWWWW.WWWWWW......",
-            "...WWPPPPPPWWPPPPPPWWW.................................",
-            "....WWPPPPWWWWPPPPWW...................................",
-            ".....WWWWWW..WWWWWW....................................",
-            ".......................................................",
-        ],
-        [
-            ".......................................................",
-            ".........WWW........WWW................................",
-            "........WWPWW......WWPWW...............................",
-            ".......WWPPWWW....WWPPPWW.......................WWWW...",
-            ".......WPPPPWW....WWPPPPW........WWWWWWW.......WWPPWW..",
-            "......WWPPPPPWWWWWWPPPPPW......WWWPPPPPWWW.....WPPPPWW.",
-            "......WPPPPPPPPPPPPPPPPPW....WWWPPPPPPPPPWWW...WPPPPPW.",
-            "......WPPPPPPPPPPPPPPPPPW...WWPPPPPPPPPPPPPW...WPPPPPW.",
-            "......WPPPPPPPPPPPPPPPPPWWWWWPPPPPPPPPPPPPPWW..WWPPPPW.",
-            ".....WWPPPPPPPPPPPPPPPPPPWWPPPPPPPPPPPPPPPPPWWWWPPPPPW.",
-            ".....WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWWPPPPPPPW.",
-            "....WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW.",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW..",
-            "....WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWWW...",
-            "....WPPPPWWWWPPPPPPPWWWWPPPPPPPPPPPPPPPPPPPPPPWWWW.....",
-            "WWWWWWPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPPW........",
-            "....WPPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPPW........",
-            "WWWWWWPPWPPPWPPPPPPWPPPWPPPPPPPPPPPPPPPPPPPPPPW........",
-            "....WPPPPWWWWPPPPPPPWWWWPPPPPPPPPPPPPPPPPPPPPPW........",
-            "....WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW........",
-            ".....WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPWW........",
-            ".....WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW.........",
-            "......WWWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW.........",
-            "........WWPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW.........",
-            ".........WPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPW.........",
-            ".........WPPPPPPPWWPPPPPPPWWWWPPPPPPWWPPPPPPPW.........",
-            ".........WPPPPPPPWWPPPPPPPWPWWPPPPPPWWPPPPPPPW.........",
-            "........WWPPPPPPPWWPPPPPPPPWWPPPPPPPWWPPPPPPPW.........",
-            "........WPPPPPPPPPPPPPPPPPPWPPPPPPPPWWPPPPPPPW.........",
-            "........WPPPPPPPPPPPPPPPPWWWWPPPPPPWWPPPPPPPWW.........",
-            "........WPPPPPPPWWPPPPPPPWW.WPPPPPPW.WPPPPPPW..........",
-            ".......WWPPPPPPPWWPPPPPPWW..WPPPPPPW.WPPPPPPW..........",
-            ".......WPPPPPPPPPPPPPPPPW...WPPPPPPW.WPPPPPPW..........",
-            ".......WPPPPPPPWWPPPPPPPW...WWPPPPWW.WWPPPPWW..........",
-            ".......WPPPPPPPWWPPPPPPPW....WWWWWW...WWWWWW...........",
-            ".......WWPPPPPWWWWPPPPPWW..............................",
-            "........WWWWWWW..WWWWWWW...............................",
-        ],
-    ],
-}
 
 def load_settings():
     if os.path.exists(SETTINGS_FILE):
@@ -1912,6 +726,7 @@ class SettingsWindow(QWidget):
             btn.setVisible(not sheet)
         if hasattr(self.pet, "coat_menu"):
             self.pet.coat_menu.setEnabled(not sheet)
+            self.pet.play_action.setEnabled(not sheet)
 
     def set_character(self, key):
         self.pet.atlas = self.pet.atlases[key]
@@ -1921,6 +736,8 @@ class SettingsWindow(QWidget):
         self.set_render_mode(True)
 
     def set_render_mode(self, sheet):
+        self.pet.play = ParticlePlay()
+        self.pet.cat = ParticleCat()
         self.pet.settings["render_mode"] = "sheet" if sheet else "particles"
         self.pet.sprite_state = None
         self.update_render_controls()
@@ -2024,6 +841,7 @@ class SettingsWindow(QWidget):
 class MonitorThread(QThread):
     input_activity = pyqtSignal()
     typing_activity = pyqtSignal()
+    wheel_activity = pyqtSignal(int)
     active_window = pyqtSignal(str)
     spotify_status = pyqtSignal(bool)
     track_changed = pyqtSignal(str)
@@ -2062,7 +880,11 @@ class MonitorThread(QThread):
             self.input_activity.emit()
             self.typing_activity.emit()
         
-        self._mouse_listener = mouse.Listener(on_move=on_move, on_click=on_click)
+        def on_scroll(x, y, dx, dy):
+            if dy:
+                self.wheel_activity.emit(int(dy))
+
+        self._mouse_listener = mouse.Listener(on_move=on_move, on_click=on_click, on_scroll=on_scroll)
         self._keyboard_listener = keyboard.Listener(on_press=on_press)
         
         self._mouse_listener.start()
@@ -2158,32 +980,6 @@ class MonitorThread(QThread):
             time.sleep(1)
 
 
-def generate_mochi_sprite(base_matrix, stretch_rows=0):
-    if stretch_rows <= 0:
-        return base_matrix
-    top = base_matrix[:27]     # Rows 0 to 26 (Head, arms, tapering upper waist)
-    bottom = base_matrix[28:]  # Rows 28 to end (Tail cap, pelvis, dangling legs)
-    
-    total_mid_rows = 1 + stretch_rows
-    mid = []
-    for i in range(total_mid_rows):
-        t = i / max(1, total_mid_rows - 1)
-        pinch = int(round(math.sin(t * math.pi) * min(2, stretch_rows // 6)))
-        left = 6 + pinch
-        right = 21 - pinch
-        row = "." * left + "W" + "P" * (right - left - 1) + "W" + "." * (32 - right - 1)
-        mid.append(row)
-        
-    return top + mid + bottom
-
-def map_mochi_row(r, stretch_rows=0):
-    """Map a rendered mochi-stretched row index back to the canonical DRAGGED row index."""
-    if stretch_rows <= 0 or r < 27:
-        return r
-    if r <= 27 + stretch_rows:
-        return 27
-    return r - stretch_rows
-
 class PetWidget(QWidget):
     def __init__(self):
         super().__init__()
@@ -2201,6 +997,9 @@ class PetWidget(QWidget):
         self.sheet_wave_ready = True
         self.sheet_wave_after = 0
         self.sheet_cache = {}
+        self.play = ParticlePlay()
+        self.cat = ParticleCat()
+        self.stretch_start = 0
         
         # State variables
         self.state = "IDLE"
@@ -2256,7 +1055,6 @@ class PetWidget(QWidget):
         self.water_timer = 0
         
         # Phase 5 Sprite states
-        self.current_frame_index = 0
         self.scale_factor = self.settings["scale_factor"]
         
         self.settings_window = SettingsWindow(self)
@@ -2276,6 +1074,7 @@ class PetWidget(QWidget):
         self.monitor = MonitorThread()
         self.monitor.input_activity.connect(self.on_input_activity)
         self.monitor.typing_activity.connect(self.on_typing_activity)
+        self.monitor.wheel_activity.connect(self.on_wheel)
         self.monitor.active_window.connect(self.on_active_window)
         self.monitor.spotify_status.connect(self.on_spotify_status)
         self.monitor.track_changed.connect(self.on_track_changed)
@@ -2387,6 +1186,11 @@ class PetWidget(QWidget):
         # Coat Presets Submenu
         coat_menu = tray_menu.addMenu("Coat Presets 🐾")
         self.coat_menu = coat_menu
+        self.play_action = tray_menu.addAction("Particle play (pet, scroll)")
+        self.play_action.setCheckable(True)
+        self.play_action.setChecked(self.settings.get("particle_play", True))
+        self.play_action.setEnabled(not self.uses_sheet())
+        self.play_action.toggled.connect(self.toggle_particle_play)
         coat_menu.setEnabled(not self.uses_sheet())
         self.tray_coat_actions = {}
         for k, info in COAT_PRESETS.items():
@@ -2530,9 +1334,36 @@ class PetWidget(QWidget):
             self.is_blinking = True
             if hasattr(self, 'sleeping_zzzs'):
                 self.sleeping_zzzs.clear()
-            self.current_frame_index = 0
 
     # --- Signals ---
+    def toggle_particle_play(self, enabled):
+        self.settings["particle_play"] = enabled
+        self.play = ParticlePlay()
+        self.save_and_apply_settings()
+
+    def can_play(self):
+        return (not self.uses_sheet() and self.settings.get("particle_play", True)
+                and self.state == "IDLE" and not self.mouse_press_pos
+                and self.get_current_animation_name() in ("IDLE", "VIBING", "WATCHING"))
+
+    def on_wheel(self, delta):
+        if delta and not self.uses_sheet() and self.settings.get("particle_play", True):
+            self.on_input_activity()
+            if self.can_play():
+                self.play.scroll(delta)
+
+    def update_particle_play(self):
+        if not self.can_play():
+            if self.play.previous or self.play.roll:
+                self.play = ParticlePlay()
+            return
+        pos = self.mapFromGlobal(QCursor.pos())
+        size = max(2, int(self.scale_factor))
+        x = (pos.x() - self.width() // 2) / size + 14 - self.cat.head_x
+        y = (pos.y() - self.height() // 2) / size + 16 - self.cat.head_y
+        if self.play.advance(x, y):
+            self.start_purring()
+
     def on_input_activity(self):
         self.idle_time = 0
         if self.state == "SLEEPING":
@@ -2577,8 +1408,7 @@ class PetWidget(QWidget):
             self.is_angry = False
         
         # Immediately alternate paw on key press for responsive tactile feel
-        if hasattr(self, 'current_frame_index'):
-            self.current_frame_index = (self.current_frame_index + 1) % 2
+        self.cat.strike = 1 if self.sprite_paw else -1
         self.update()
         
     def play_alarm_sound(self):
@@ -2658,9 +1488,8 @@ class PetWidget(QWidget):
             self._purr_timer.stop()
         self.is_petting = False
         self.state = "STRETCHING"
-        self.current_frame_index = 0
         self.idle_time = 0
-        self.stretch_cycles_left = 3
+        self.stretch_start = self.tick_count
         self._show_temp_bubble("Time to stretch! 🐾\nTake a quick break", 5500)
 
     def on_active_window(self, title):
@@ -2698,7 +1527,6 @@ class PetWidget(QWidget):
             self.idle_time += 1
             if self.idle_time > self.SLEEP_THRESHOLD and self.state != "SLEEPING":
                 self.state = "SLEEPING"
-                self.current_frame_index = 0
 
         # Reminders
         now = datetime.now()
@@ -2759,6 +1587,7 @@ class PetWidget(QWidget):
     def update_animation(self):
         self.tick_count += 1
         self.update_sheet_action()
+        self.update_particle_play()
         
         if hasattr(self, 'hearts'):
             for h in self.hearts:
@@ -2792,7 +1621,8 @@ class PetWidget(QWidget):
         is_music = (anim_name == "VIBING" or getattr(self, 'is_listening_to_music', False))
         if is_music and anim_name != "SLEEPING":
             if self.tick_count % 16 == 0:
-                note_symbols = ["♫", "♪", "♬", "♩"]
+                note_symbols = [("..###", "..#.#", "..#.#", "###..", "###.."),
+                                (".####", ".#..#", ".#..#", "##.##", "##.##")]
                 sym = random.choice(note_symbols)
                 side = random.choice([-1, 1])
                 ox = side * random.randint(10, 17)
@@ -2817,25 +1647,10 @@ class PetWidget(QWidget):
                 n[2] -= 4.0   # fade out
             self.music_notes = [n for n in self.music_notes if n[2] > 0]
 
-        # Fluid per-state animation speeds
-        speed = 10
-        if anim_name == "TYPING":
-            speed = 1 if getattr(self, 'is_angry', False) else 2
-        elif anim_name == "IDLE":
-            speed = 14 # ~280ms per frame (calm 1.1s breathing and tail sway loop)
-        elif anim_name == "DRAGGED":
-            speed = 6  # ~120ms per frame (lively leg kicking and tail wiggle)
-        elif anim_name == "SLEEPING":
-            speed = 20 # ~400ms per frame (peaceful deep breathing)
-        elif anim_name == "PURRING":
-            speed = 8  # ~160ms per frame (soft purring vibration and breathing swell)
-        elif anim_name == "VIBING":
-            speed = 7  # ~140ms per frame (energetic rhythmic beat bounce)
-        elif anim_name == "WATCHING":
-            speed = 16 # ~320ms per frame (calm, attentive screen gazing)
-        elif anim_name == "STRETCHING":
-            speed = 10 # ~200ms per frame (smooth satisfying cat stretch)
-            
+        if not self.uses_sheet():
+            delta = self.mapFromGlobal(QCursor.pos()) - self.rect().center()
+            size = max(2, int(self.scale_factor))
+            self.cat.advance(self, anim_name, delta.x() / size, delta.y() / size + 6)
         # Natural blinking logic (NEVER while typing, dragged, sleeping, purring, or stretching!)
         if getattr(self, 'state', '') == "WAKING":
             self.is_blinking = True
@@ -2916,352 +1731,16 @@ class PetWidget(QWidget):
             else:
                 self.is_blinking = True
 
-        # Advance frames for multi-frame animations (typing steps via keystrokes)
-        if anim_name != "TYPING":
-            if self.tick_count % speed == 0:
-                anim_list_len = len(MATRIX_FRAMES.get(anim_name, [0]))
-                if anim_name == "STRETCHING":
-                    next_idx = self.current_frame_index + 1
-                    if next_idx >= anim_list_len:
-                        self.stretch_cycles_left = getattr(self, 'stretch_cycles_left', 1) - 1
-                        if self.stretch_cycles_left <= 0:
-                            self.state = "IDLE"
-                            self.current_frame_index = 0
-                        else:
-                            self.current_frame_index = 0
-                    else:
-                        self.current_frame_index = next_idx
-                else:
-                    self.current_frame_index = (self.current_frame_index + 1) % max(1, anim_list_len)
-
+        if anim_name == "STRETCHING" and self.tick_count - self.stretch_start >= 180:
+            self.state = "IDLE"
         if self.typing_timer > 0:
             self.typing_timer -= 1
             if self.typing_timer == 0:
                 self.is_typing = False
-                self.current_frame_index = 0
                 
         self.update() 
 
     # --- Drawing ---
-    def get_matrix_pixel_color(self, coat, anim_name, r, c, char, cat_body_color, custom_r, custom_g, custom_b, frame_idx=0):
-        if char == '.':
-            return None
-
-        # 1. Non-body matrix elements (keycaps, headphones, zzzs, dark pupils)
-        if char in ['K', 'k', 'D', 'M', 'B', 'Z']:
-            return MATRIX_COLORS.get(char)
-
-        # 2. Outer outline and whiskers
-        if char == 'W':
-            # For calico in sleeping pose, the closed eye on the black patch is white, and on orange is dark
-            if coat == 'calico' and anim_name == 'SLEEPING':
-                if r in [9, 10] and (16 <= c <= 20):
-                    return QColor(255, 255, 255)
-                elif r in [9, 10] and (5 <= c <= 9):
-                    return QColor(24, 24, 27)
-            return MATRIX_COLORS.get('W', QColor(255, 255, 255))
-
-        # 3. Eye Pupil Handling across all coats (dark pupils with cute specular glints)
-        if is_eye_pupil(anim_name, r, c):
-            # Specular anime glint in top-left of pupil
-            if anim_name in ['IDLE', 'VIBING', 'WATCHING'] and r == 9 and c in [7, 18]:
-                return QColor(255, 255, 255)
-            elif anim_name in ['TYPING', 'TYPING_MUSIC'] and r == 12 and c in [12, 21]:
-                return QColor(255, 255, 255)
-            elif anim_name == 'DRAGGED' and r == 9 and c in [7, 19]:
-                return QColor(255, 255, 255)
-            return QColor(24, 24, 27)
-
-        # 4. Cute Pink Nose & Shading
-        if char == 'N':
-            return MATRIX_COLORS.get('N', QColor(255, 140, 165))
-        if char == 'S':
-            return MATRIX_COLORS.get('S', QColor(20, 20, 20))
-
-        # Keep 3D keycap border pixels crisp dark charcoal across all coats while typing
-        if anim_name in ["TYPING", "TYPING_MUSIC"] and char == 'P' and is_typing_keycap_bevel(frame_idx, r, c):
-            return MATRIX_COLORS.get('D', QColor(34, 34, 34))
-
-        # 5. Solid Dark Coats (Black, Slate, Navy, Espresso)
-        if coat not in ['tuxedo', 'ginger', 'calico']:
-            if char == 'L':
-                return QColor(min(255, custom_r + 20), min(255, custom_g + 20), min(255, custom_b + 20))
-            elif char == 'D':
-                return QColor(max(0, custom_r - 20), max(0, custom_g - 20), max(0, custom_b - 20))
-            return cat_body_color
-
-        # 6. Tuxedo Skin: Sleek black with organic chest bib, belly stream, and white mittens
-        if coat == 'tuxedo':
-            is_white = False
-            if anim_name in ["IDLE", "VIBING", "WATCHING", "PURRING"]:
-                # Organic white throat, chest bib, and belly stream
-                if (r in [14, 15] and 11 <= c <= 15) or \
-                   (r in [16, 17, 18] and 9 <= c <= 17) or \
-                   (r in [19, 20, 21] and 10 <= c <= 16) or \
-                   (r in [22, 23, 24] and 11 <= c <= 15) or \
-                   (r == 25 and 12 <= c <= 14):
-                    is_white = True
-                # White mittens / socks on paws
-                elif (29 <= r <= 32 and ((8 <= c <= 12) or (15 <= c <= 19))):
-                    is_white = True
-                elif (r in [28, 29] and 20 <= c <= 24):
-                    is_white = True
-            elif anim_name in ["TYPING", "TYPING_MUSIC"]:
-                # Sleek tapered white chest ascot cleanly below the chin
-                if (r == 18 and 19 <= c <= 20) or \
-                   (r in [19, 20] and 18 <= c <= 21) or \
-                   (r in [21, 22] and 19 <= c <= 20) or \
-                   (r == 23 and c == 19):
-                    is_white = True
-                # Frame-accurate rounded white mittens on the active typing paws
-                elif frame_idx == 0:
-                    if (r == 30 and 12 <= c <= 16) or \
-                       (31 <= r <= 32 and 11 <= c <= 17) or \
-                       (r == 33 and 12 <= c <= 16):
-                        is_white = True
-                else:
-                    if (r == 25 and 12 <= c <= 15) or \
-                       (26 <= r <= 28 and 11 <= c <= 16) or \
-                       (r == 29 and 12 <= c <= 15):
-                        is_white = True
-                    elif (r == 32 and 23 <= c <= 27) or \
-                         (33 <= r <= 35 and 22 <= c <= 28) or \
-                         (r == 36 and 23 <= c <= 27):
-                        is_white = True
-            elif anim_name == "DRAGGED":
-                if (15 <= r <= 23 and 10 <= c <= 17):
-                    is_white = True
-                if (34 <= r <= 38 and ((6 <= c <= 10) or (17 <= c <= 21))):
-                    is_white = True
-            elif anim_name == "SLEEPING":
-                if (16 <= r <= 22 and 10 <= c <= 16):
-                    is_white = True
-                if (r in [27, 28, 29] and 11 <= c <= 15):
-                    is_white = True
-                elif (29 <= r <= 32 and ((8 <= c <= 12) or (15 <= c <= 19))):
-                    is_white = True
-            elif anim_name == "STRETCHING":
-                if (18 <= r <= 24 and 11 <= c <= 16):
-                    is_white = True
-                if (r in [30, 31] and ((10 <= c <= 14) or (20 <= c <= 24))):
-                    is_white = True
-
-            if is_white:
-                return QColor(255, 255, 255)
-            return cat_body_color
-
-        # 7. Ginger Tabby Skin: Full orange body with rich dark brown tiger/tabby stripes
-        if coat == 'ginger':
-            g_orange = cat_body_color if (getattr(self, 'is_angry', False) and getattr(self, 'typing_heat', 0.0) > 0.35) else QColor(235, 120, 30)
-            g_brown = QColor(120, 48, 14)
-
-            # Protected eye zone (eyes stay clean with bright orange frame)
-            if is_eye_protected_zone(anim_name, r, c):
-                return g_orange
-
-            is_stripe = False
-            if anim_name in ["IDLE", "VIBING", "WATCHING", "PURRING"]:
-                # Forehead stripes (above eyes)
-                if (r == 4 and ((10 <= c <= 12) or (14 <= c <= 16))) or \
-                   (r == 5 and 10 <= c <= 16) or \
-                   (r == 6 and 12 <= c <= 14):
-                    is_stripe = True
-                # Cheeks / whisker bars
-                elif (r in [9, 11] and ((3 <= c <= 5) or (21 <= c <= 23))):
-                    is_stripe = True
-                # Body & flank tiger stripes
-                elif (r in [17, 18] and ((8 <= c <= 11) or (15 <= c <= 18))) or \
-                     (r in [20, 21] and ((6 <= c <= 9) or (16 <= c <= 20))) or \
-                     (r in [23, 24] and ((6 <= c <= 9) or (17 <= c <= 21))) or \
-                     (r in [26, 27] and ((7 <= c <= 10) or (17 <= c <= 22))):
-                    is_stripe = True
-                # Tail tiger rings
-                elif (r in [18, 21, 24, 27] and 24 <= c <= 29):
-                    is_stripe = True
-                # Leg bars
-                elif (r == 29 and ((8 <= c <= 11) or (15 <= c <= 18))):
-                    is_stripe = True
-
-            elif anim_name in ["TYPING", "TYPING_MUSIC"]:
-                # Subtle tabby forehead crown above eyes
-                if (r in [4, 5] and c in [14, 15, 17, 19, 20]) or \
-                   (r == 6 and 15 <= c <= 19):
-                    is_stripe = True
-                # Clean symmetric cheek bars outside eye protected zone
-                elif (r in [13, 15] and 6 <= c <= 8) or \
-                     (r in [12, 14] and 27 <= c <= 29):
-                    is_stripe = True
-                # Natural arched back & shoulder tiger stripes
-                elif (r in [17, 18] and 25 <= c <= 33) or \
-                     (r in [20, 21] and 26 <= c <= 35) or \
-                     (r in [23, 24] and 27 <= c <= 36) or \
-                     (r in [26, 27] and 30 <= c <= 36):
-                    is_stripe = True
-                # Tail tiger rings (consistent across both tail frames)
-                elif (r in [10, 12, 14, 16] and c >= 39):
-                    is_stripe = True
-
-            elif anim_name == "DRAGGED":
-                if (r in [4, 5] and 11 <= c <= 17): is_stripe = True
-                if (r in [17, 20, 23, 26] and 8 <= c <= 19): is_stripe = True
-                if (r in [29, 31] and 24 <= c <= 28): is_stripe = True
-                if (r in [34, 36] and ((7 <= c <= 9) or (18 <= c <= 20))): is_stripe = True
-            elif anim_name == "SLEEPING":
-                if (r in [4, 5] and 11 <= c <= 17): is_stripe = True
-                if (r in [19, 22, 25] and 12 <= c <= 22): is_stripe = True
-                if (r in [19, 22, 25] and 24 <= c <= 28): is_stripe = True
-            elif anim_name == "STRETCHING":
-                if (r in [6, 7] and 12 <= c <= 18): is_stripe = True
-                if (r in [16, 20, 24] and 28 <= c <= 42): is_stripe = True
-
-            if is_stripe:
-                return g_brown
-            return g_orange
-
-        # 8. Calico Skin: Abstract Fluid Organic Blotches & Marbled Patches
-        if coat == 'calico':
-            c_grey = QColor(218, 222, 228)
-            c_orange = QColor(230, 115, 30)
-            c_black = QColor(28, 28, 32)
-
-            if anim_name in ["IDLE", "VIBING", "WATCHING", "PURRING", "SLEEPING"]:
-                # 1. Left Ear & Temple (Orange) - organic curved contour
-                if (1 <= r <= 3 and 6 <= c <= 9): return c_orange
-                if (4 <= r <= 6 and 5 <= c <= 13): return c_orange
-                if (7 <= r <= 9 and 4 <= c <= 11): return c_orange
-                if (10 <= r <= 14 and 4 <= c <= 8): return c_orange
-                # Cute abstract chin/muzzle splash
-                if (13 <= r <= 15 and 9 <= c <= 11): return c_orange
-
-                # 2. Right Ear & Temple (Black) - asymmetric jagged crest
-                if (1 <= r <= 3 and 18 <= c <= 21): return c_black
-                if (4 <= r <= 6 and 16 <= c <= 22): return c_black
-                if (7 <= r <= 10 and 17 <= c <= 25): return c_black
-                if (11 <= r <= 14 and 19 <= c <= 24): return c_black
-
-                # 3. Torso Abstract Blotches:
-                # Flowing Orange left shoulder & flank sweep
-                if (15 <= r <= 17 and 5 <= c <= 10): return c_orange
-                if (18 <= r <= 21 and 5 <= c <= 12): return c_orange
-                if (20 <= r <= 23 and 6 <= c <= 14): return c_orange
-
-                # Bold Black right shoulder mantle
-                if (16 <= r <= 19 and 13 <= c <= 22): return c_black
-                if (19 <= r <= 21 and 16 <= c <= 23): return c_black
-
-                # Lower-left flank & hip Black splash
-                if (23 <= r <= 27 and 4 <= c <= 11): return c_black
-
-                # Abstract Orange floating island on lower belly
-                if (24 <= r <= 26 and 13 <= c <= 15): return c_orange
-
-                # Lower-right flank & hip Orange sweep
-                if (22 <= r <= 27 and 17 <= c <= 25): return c_orange
-
-                # Paws: Left black sock, Right orange sock
-                if (27 <= r <= 32 and 8 <= c <= 12): return c_black
-                if (27 <= r <= 32 and 15 <= c <= 19): return c_orange
-
-                # Tail: 3 abstract segments
-                if (16 <= r <= 19 and 25 <= c <= 30): return c_orange
-                if (20 <= r <= 23 and 25 <= c <= 30): return c_black
-                if (24 <= r <= 26 and 24 <= c <= 30): return c_orange
-
-                return c_grey
-
-            elif anim_name in ["TYPING", "TYPING_MUSIC"]:
-                # 1. Left Ear & Left Cheek (Orange) - curved contour including full whiskers
-                if (0 <= r <= 3 and 11 <= c <= 16): return c_orange
-                if (4 <= r <= 6 and 10 <= c <= 15): return c_orange
-                if (7 <= r <= 10 and 8 <= c <= 13): return c_orange
-                if (11 <= r <= 17 and 5 <= c <= 14): return c_orange
-
-                # 2. Right Ear & Temple (Black) - wraps ear & temple cleanly without vertical bar
-                if (0 <= r <= 3 and 22 <= c <= 28): return c_black
-                if (4 <= r <= 7 and 20 <= c <= 29): return c_black
-                if (8 <= r <= 11 and 23 <= c <= 31): return c_black
-                if (12 <= r <= 14 and 25 <= c <= 32): return c_black
-
-                # 3. Playful asymmetrical Calico Paw Socks (frame-accurate)
-                if frame_idx == 0 and (28 <= r <= 34 and 10 <= c <= 18): return c_black
-                if frame_idx == 1 and (26 <= r <= 29 and 10 <= c <= 17): return c_black
-                if frame_idx == 1 and (31 <= r <= 36 and 21 <= c <= 28): return c_orange
-
-                # 4. Left shoulder & upper left arm (Orange)
-                if (18 <= r <= 27 and 11 <= c <= 17): return c_orange
-
-                # 5. Bold Black saddle arching across shoulder & mid-back
-                if (16 <= r <= 18 and 24 <= c <= 32): return c_black
-                if (19 <= r <= 22 and 21 <= c <= 30): return c_black
-                if (23 <= r <= 25 and 21 <= c <= 27): return c_black
-
-                # 6. Warm Orange flank sweeping cleanly down the hip behind right keycap
-                if (r == 19 and 32 <= c <= 38): return c_orange
-                if (20 <= r <= 22 and 30 <= c <= 38): return c_orange
-                if (23 <= r <= 27 and 28 <= c <= 39): return c_orange
-                if (28 <= r <= 36 and 32 <= c <= 39): return c_orange
-
-                # 7. Tail (3-part calico)
-                if (9 <= r <= 11 and c >= 38): return c_black
-                if (12 <= r <= 14 and c >= 38): return c_orange
-                if (15 <= r <= 18 and c >= 38): return c_grey
-
-                return c_grey
-
-            elif anim_name == "DRAGGED":
-                # Head:
-                if (1 <= r <= 4 and 6 <= c <= 9): return c_orange
-                if (5 <= r <= 9 and 5 <= c <= 12): return c_orange
-                if (10 <= r <= 14 and 4 <= c <= 10): return c_orange
-
-                if (1 <= r <= 4 and 18 <= c <= 21): return c_black
-                if (5 <= r <= 9 and 17 <= c <= 23): return c_black
-                if (10 <= r <= 14 and 18 <= c <= 24): return c_black
-
-                # Torso:
-                if (15 <= r <= 20 and 5 <= c <= 11): return c_orange
-                if (20 <= r <= 28 and 4 <= c <= 12): return c_black
-
-                if (16 <= r <= 21 and 15 <= c <= 23): return c_black
-                if (21 <= r <= 28 and 13 <= c <= 23): return c_orange
-
-                # Dangling legs:
-                if (29 <= r <= 38 and 6 <= c <= 11): return c_orange
-                if (29 <= r <= 38 and 16 <= c <= 21): return c_black
-
-                # Tail
-                if (27 <= r <= 34 and 23 <= c <= 30): return c_black
-
-                return c_grey
-
-            elif anim_name == "STRETCHING":
-                # Head:
-                if (2 <= r <= 5 and 7 <= c <= 11): return c_orange
-                if (6 <= r <= 11 and 6 <= c <= 12): return c_orange
-                if (12 <= r <= 22 and 5 <= c <= 12): return c_orange
-
-                if (2 <= r <= 5 and 18 <= c <= 22): return c_black
-                if (6 <= r <= 11 and 18 <= c <= 24): return c_black
-                if (12 <= r <= 22 and 18 <= c <= 24): return c_black
-
-                # Arched back & rump:
-                if (5 <= r <= 23 and 24 <= c <= 35): return c_orange
-                if (5 <= r <= 25 and 36 <= c <= 48): return c_black
-
-                # Paws:
-                if (27 <= r <= 33 and 9 <= c <= 14): return c_orange
-                if (27 <= r <= 33 and 16 <= c <= 23): return c_black
-                if (27 <= r <= 33 and 28 <= c <= 35): return c_orange
-                if (27 <= r <= 33 and 38 <= c <= 46): return c_black
-
-                # Tail
-                if (3 <= r <= 9 and 44 <= c <= 53): return c_black
-                if (10 <= r <= 14 and 44 <= c <= 53): return c_orange
-
-                return c_grey
-
-        return cat_body_color
-
     @staticmethod
     def load_atlas(character="nyx"):
         directory = os.path.join(RESOURCE_DIR, "sprites")
@@ -3285,7 +1764,7 @@ class PetWidget(QWidget):
             if len(tiles) != 18:
                 return None
             data["gaze"] = tiles
-            required = (*MATRIX_FRAMES, "GROOM", "YAWN", "WAVE")
+            required = (*SHEET_GRIDS, "GROOM", "YAWN", "WAVE")
             for name in required:
                 anim = data["animations"][name]
                 eyes = anim["eyes"]
@@ -3423,75 +1902,18 @@ class PetWidget(QWidget):
         cy = self.height() // 2
         
         anim_name = self.get_current_animation_name()
-        frames_dict = MATRIX_FRAMES
-        
-        if anim_name not in frames_dict:
-            anim_name = "IDLE"
-        anim_list = frames_dict.get(anim_name, frames_dict["IDLE"])
-        if anim_name == "TYPING" and getattr(self, 'is_listening_to_music', False):
-            anim_list = frames_dict.get("TYPING_MUSIC", anim_list)
-        if self.current_frame_index >= len(anim_list):
-            self.current_frame_index = 0
-        
-        frame_data = list(anim_list[self.current_frame_index])
-        
-        grid_w = len(frame_data[0])
-        grid_h = len(frame_data)
-        # High fidelity pixel sizing
+        sheet = self.uses_sheet()
         pixel_size = max(2, int(self.scale_factor))
-        scale_r = pixel_size / 3.0
-        floor_y = cy + int(16 * pixel_size)
-        
-        stretch_rows_int = 0
-        if anim_name == "DRAGGED":
-            stretch_rows_int = int(getattr(self, 'current_stretch_rows', 0.0))
-            active_drag_frame = anim_list[self.current_frame_index % len(anim_list)]
-            frame_data = generate_mochi_sprite(active_drag_frame, stretch_rows_int)
-            grid_w = len(frame_data[0])
-            grid_h = len(frame_data)
-            dest_width = grid_w * pixel_size
-            dest_height = grid_h * pixel_size
-            dest_x = cx - (dest_width // 2)
-            dest_y = int(floor_y - dest_height - getattr(self, 'lift_offset', 0.0))
-        else:
-            frame_data = list(anim_list[self.current_frame_index])
-            grid_w = len(frame_data[0])
-            grid_h = len(frame_data)
-            dest_width = grid_w * pixel_size
-            dest_height = grid_h * pixel_size
-            dest_x = cx - (dest_width // 2)
-            dest_y = floor_y - dest_height
-            
-        # Override body, outline, and cute pink colors from settings
-        custom_r = self.settings.get("matrix_r", 26)
-        custom_g = self.settings.get("matrix_g", 26)
-        custom_b = self.settings.get("matrix_b", 26)
-        
-        # ANGRY RED MODE ONLY WHEN SUSTAINED TYPING SPEED STRICTLY EXCEEDS 60 WPM
-        heat = getattr(self, 'typing_heat', 0.0)
-        is_angry = getattr(self, 'is_angry', False)
-        if anim_name == "TYPING" and is_angry and heat > 0.35:
-            # Smooth transition to flaming angry red (235, 40, 40)
-            t = min(1.0, (heat - 0.35) / 0.50)
-            cr = int(custom_r + (235 - custom_r) * t)
-            cg = int(custom_g + (40 - custom_g) * t)
-            cb = int(custom_b + (40 - custom_b) * t)
-            cat_body_color = QColor(cr, cg, cb)
-        else:
-            cat_body_color = QColor(custom_r, custom_g, custom_b)
-            
-        MATRIX_COLORS['P'] = cat_body_color
-        
-        out_r = self.settings.get("matrix_outline_r", 20)
-        out_g = self.settings.get("matrix_outline_g", 20)
-        out_b = self.settings.get("matrix_outline_b", 20)
-        MATRIX_COLORS['S'] = QColor(out_r, out_g, out_b)
-
-        nose_r = self.settings.get("matrix_nose_r", 255)
-        nose_g = self.settings.get("matrix_nose_g", 140)
-        nose_b = self.settings.get("matrix_nose_b", 165)
-        MATRIX_COLORS['N'] = QColor(nose_r, nose_g, nose_b)
-
+        floor_y = cy + 16 * pixel_size
+        grid_w, grid_h = SHEET_GRIDS.get(anim_name, (32, 33)) if sheet else (32, 32)
+        if sheet and anim_name == "DRAGGED":
+            grid_h += int(self.current_stretch_rows)
+        dest_width = grid_w * pixel_size
+        dest_height = grid_h * pixel_size
+        dest_x = cx - dest_width // 2
+        dest_y = floor_y - dest_height - int(self.lift_offset)
+        heat = self.typing_heat
+        is_angry = self.is_angry
         # 1. Ground Shadow (anchored on desktop floor)
         shadow_w = int(dest_width * (0.50 if anim_name == "DRAGGED" else 0.70))
         shadow_h = max(5, int(dest_height * 0.10))
@@ -3511,7 +1933,7 @@ class PetWidget(QWidget):
 
         # Cushioned Landing on Drop: squash and rebound
         cushion_frames = getattr(self, 'landing_cushion_frames', 0)
-        if cushion_frames > 0 and anim_name != "DRAGGED":
+        if sheet and cushion_frames > 0 and anim_name != "DRAGGED":
             if cushion_frames >= 4:
                 # Squash phase (frames 6, 5, 4): cat compresses slightly into the floor and widens
                 sy = 0.91
@@ -3530,33 +1952,18 @@ class PetWidget(QWidget):
 
         # Pendulum wobble when dragged
         wobble = getattr(self, 'wobble_angle', 0.0)
-        if anim_name == "DRAGGED" and abs(wobble) > 0.05:
+        if sheet and anim_name == "DRAGGED" and abs(wobble) > 0.05:
             pivot_x = dest_x + dest_width / 2.0
             pivot_y = dest_y + 4.0 * pixel_size # Scruff grab point between ears
             painter.translate(pivot_x, pivot_y)
             painter.rotate(wobble)
             painter.translate(-pivot_x, -pivot_y)
 
-        # 3. Draw Cat Matrix
         painter.setPen(Qt.PenStyle.NoPen)
-        coat = self.settings.get("coat_preset", "black")
-        if coat == "charcoal":
-            coat = "slate"
-        active_frame_idx = self.current_frame_index % len(anim_list)
-        sheet = self.uses_sheet()
         if sheet:
             dest_x, dest_y = self.draw_sheet(painter, anim_name, cx, floor_y, pixel_size)
         else:
-            for r, row_str in enumerate(frame_data):
-                logic_r = map_mochi_row(r, stretch_rows_int) if anim_name == "DRAGGED" else r
-                for c, char in enumerate(row_str):
-                    color = self.get_matrix_pixel_color(coat, anim_name, logic_r, c, char, cat_body_color, custom_r, custom_g, custom_b, active_frame_idx)
-                    if color:
-                        painter.setBrush(color)
-                        px_x = int(dest_x + c * pixel_size)
-                        px_y = int(dest_y + r * pixel_size)
-                        painter.drawRect(px_x, px_y, pixel_size, pixel_size)
-
+            dest_x, dest_y = self.cat.draw(painter, self, anim_name, cx, floor_y, pixel_size)
         # 3.5 Draw Equipped Wardrobe Accessory (Ribbon, Hat, Crown)
         # Suppress accessories while typing, listening to music, or stretching
         is_typing_active = (anim_name in ["TYPING", "TYPING_MUSIC"] or getattr(self, 'is_typing', False))
@@ -3582,12 +1989,8 @@ class PetWidget(QWidget):
                 
             off_x, off_y = offsets.get(off_key, offsets.get("IDLE", (0, 0)))
             
-            # Breathing & sleeping subtle bob
-            if not sheet and anim_name == "SLEEPING" and self.current_frame_index == 1:
-                off_y += 1
-            elif not sheet and anim_name == "IDLE" and self.current_frame_index in [1, 2]:
-                off_y += 1
-                
+            if not sheet:
+                off_x = 13 - max(map(len, acc_sprite)) / 2
             acc_px_x = int(dest_x + off_x * pixel_size)
             acc_px_y = int(dest_y + off_y * pixel_size)
             
@@ -3606,7 +2009,7 @@ class PetWidget(QWidget):
         # Rising heat steam vapors when cat is angry or hot from typing (matching Image 5 reference)
         if (is_angry or heat > 0.40) and anim_name == "TYPING":
             steam_offsets = [-7, 0, 7]
-            head_cx = dest_x + int(18 * pixel_size)
+            head_cx = dest_x + (18 if sheet else 13) * pixel_size
             head_top_y = dest_y + int(1 * pixel_size)
             painter.setPen(Qt.PenStyle.NoPen)
             for i, sx in enumerate(steam_offsets):
@@ -3638,86 +2041,19 @@ class PetWidget(QWidget):
         # Floating Musical Notes for VIBING & music playback
         is_music = (anim_name == "VIBING" or getattr(self, 'is_listening_to_music', False))
         if not sheet and is_music and hasattr(self, 'music_notes') and self.music_notes and anim_name != "SLEEPING":
-            font = QFont("Segoe UI", 11, QFont.Weight.Bold)
-            font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
-            painter.setFont(font)
-            head_x = dest_x + int(13.5 * pixel_size)
-            head_y = dest_y + int(4 * pixel_size)
+            dot = max(1, pixel_size // 2)
+            head_x = dest_x + 13 * pixel_size
+            head_y = dest_y - 2 * pixel_size
             for n in self.music_notes:
                 alpha = int(max(0, min(255, n[2])))
                 col = QColor(n[5])
                 col.setAlpha(alpha)
-                painter.setPen(col)
-                nx = int(head_x + n[0] * pixel_size * 0.45)
+                nx = int(head_x + n[0] * pixel_size * .9)
                 ny = int(head_y + n[1] * pixel_size * 0.45)
-                painter.drawText(nx, ny, n[4])
-
-        # 5. Eye Rendering (Active Real-time Mouse Eye Follow for IDLE & TYPING)
-        # Eye tracking is active in BOTH IDLE and TYPING (and VIBING/WATCHING)!
-        has_dynamic_eyes = (anim_name in ["IDLE", "TYPING", "VIBING", "WATCHING"])
-        
-        if not sheet and getattr(self, 'is_blinking', False) and anim_name != "DRAGGED":
-            # Natural blinking: clean sleeping slit _ _ across row 10 (IDLE) or row 13 (TYPING)
-            ps = pixel_size
-            painter.setPen(Qt.PenStyle.NoPen)
-            if anim_name == "TYPING":
-                # Cover typing eyes with body color and draw clean horizontal slits
-                painter.setBrush(cat_body_color)
-                painter.drawRect(int(dest_x + 11 * ps), int(dest_y + 11 * ps), int(5 * ps), int(5 * ps))
-                painter.drawRect(int(dest_x + 20 * ps), int(dest_y + 11 * ps), int(5 * ps), int(5 * ps))
-                painter.setBrush(QColor(255, 255, 255))
-                painter.drawRect(int(dest_x + 11 * ps), int(dest_y + 13 * ps), int(5 * ps), ps)
-                painter.drawRect(int(dest_x + 20 * ps), int(dest_y + 13 * ps), int(5 * ps), ps)
-            else:
-                # Cover idle eyes with body color and draw clean horizontal slits
-                painter.setBrush(cat_body_color)
-                painter.drawRect(int(dest_x + 6 * ps), int(dest_y + 8 * ps), int(5 * ps), int(5 * ps))
-                painter.drawRect(int(dest_x + 17 * ps), int(dest_y + 8 * ps), int(5 * ps), int(5 * ps))
-                painter.setBrush(QColor(255, 255, 255))
-                painter.drawRect(int(dest_x + 6 * ps), int(dest_y + 10 * ps), int(5 * ps), ps)
-                painter.drawRect(int(dest_x + 17 * ps), int(dest_y + 10 * ps), int(5 * ps), ps)
-
-        elif not sheet and has_dynamic_eyes:
-            # Active Real-time Mouse Eye Follow for BOTH eyes (works in IDLE AND TYPING)!
-            mouse_pos = QCursor.pos()
-            cat_global = self.mapToGlobal(QPoint(int(cx), int(cy)))
-            dx = mouse_pos.x() - cat_global.x()
-            dy = mouse_pos.y() - cat_global.y()
-            dist = math.hypot(dx, dy)
-            
-            # Gaze offset inside the 3x3 eye socket (-1, 0, or +1 pixel):
-            if dist > 25:
-                gaze_x = int(round(max(-1.0, min(1.0, dx / (dist * 0.7)))))
-                gaze_y = int(round(max(-1.0, min(1.0, dy / (dist * 0.7)))))
-            else:
-                gaze_x = 0
-                gaze_y = 0
-                
-
-                
-            ps = pixel_size
-            painter.setBrush(QColor(255, 255, 255))
-            painter.setPen(Qt.PenStyle.NoPen)
-            
-            if anim_name == "TYPING":
-                # In TYPING, eyes are centered at col 13 and col 22, row 13
-                lx = int(dest_x + (13 + gaze_x) * ps)
-                ly = int(dest_y + (13 + gaze_y) * ps)
-                painter.drawRect(lx, ly, ps, ps)
-                
-                rx = int(dest_x + (22 + gaze_x) * ps)
-                ry = int(dest_y + (13 + gaze_y) * ps)
-                painter.drawRect(rx, ry, ps, ps)
-            else:
-                # In IDLE_32 (and WATCHING, VIBING), eyes are centered at col 8 and col 19, row 10
-                lx = int(dest_x + (8 + gaze_x) * ps)
-                ly = int(dest_y + (10 + gaze_y) * ps)
-                painter.drawRect(lx, ly, ps, ps)
-                
-                rx = int(dest_x + (19 + gaze_x) * ps)
-                ry = int(dest_y + (10 + gaze_y) * ps)
-                painter.drawRect(rx, ry, ps, ps)
-
+                for r, line in enumerate(n[4]):
+                    for c, pixel in enumerate(line):
+                        if pixel == "#":
+                            painter.fillRect(nx + c*dot, ny + r*dot, dot, dot, col)
 
         # Restore coordinate space for speech bubble and HUD
         painter.restore()
@@ -3803,7 +2139,7 @@ class PetWidget(QWidget):
             for h in self.hearts:
                 alpha = int(max(0, min(255, h[2])))
                 hx = int(cx + h[0])
-                hy = int(cy + h[1])
+                hy = int(dest_y + h[1] + 10)
                 
                 fill_color = QColor(255, 75, 115, alpha)
                 highlight_color = QColor(255, 185, 205, alpha)
@@ -3887,13 +2223,15 @@ class PetWidget(QWidget):
                 self.landing_cushion_frames = 6  # ~120ms squash-and-rebound cushion upon landing
             else:
                 if self.state != "WAKING":
-                    # Petting / Purring on click!
-                    self.state = "PURRING"
-                    self.is_petting = True
-                    self.idle_time = 0
-                    self.hearts.append([random.randint(-8, 8), random.randint(-28, -16), 255.0, random.uniform(0.8, 1.4)])
-                    self._purr_timer.start(3000)
+                    self.start_purring()
             self.update()
+
+    def start_purring(self):
+        self.state = "PURRING"
+        self.is_petting = True
+        self.idle_time = 0
+        self.hearts.append([random.randint(-8, 8), random.randint(-28, -16), 255.0, random.uniform(0.8, 1.4)])
+        self._purr_timer.start(3000)
 
     def reset_to_idle(self):
         self.is_petting = False
