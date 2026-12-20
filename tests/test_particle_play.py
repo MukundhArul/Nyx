@@ -15,7 +15,26 @@ def check():
     pet.logic_timer.stop()
     pet.monitor.wheel_activity.emit(-1)
     assert not pet.play.roll
-    pet.settings_window.generator_button.click()
+    for character in (*app.SPRITE_CHARACTERS, "particles"):
+        if character == "particles":
+            pet.settings_window.generator_button.click()
+        else:
+            pet.settings_window.set_character(character)
+        for scale in (2, 3, 4):
+            pet.scale_factor = scale
+            for state in ("IDLE", "SLEEPING", "DRAGGED", "TYPING", "STRETCHING", "VIBING"):
+                pet.state = state
+                pet.settings_window.set_accessory("none")
+                bare = pet.grab().toImage()
+                for key, hat in app.ACCESSORIES.items():
+                    if key == "none":
+                        continue
+                    assert len(set(map(len, hat["sprite"]))) == 1
+                    assert set("".join(hat["sprite"])) <= set(hat["colors"]) | {"."}
+                    pet.settings_window.set_accessory(key)
+                    visible = pet.grab().toImage() != bare
+                    assert visible == (state in ("IDLE", "SLEEPING", "DRAGGED")), (character, state, key)
+    pet.state = "IDLE"
     for key, action in pet.tray_wardrobe_actions.items():
         action.trigger()
         assert action.isChecked() and app.load_settings()["accessory"] == key

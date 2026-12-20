@@ -6,7 +6,7 @@ A pixel-art desktop companion for Windows. Choose Nyx the black cat or Toothless
 
 ## Quick start
 
-1. [Run the current source](#build-from-source) for the two-companion version. You can also download a Windows build from [GitHub Releases](https://github.com/MukundhArul/Nyx/releases). Available characters vary by version.
+1. [Download Nyx.exe for Windows x64 (v1.5.0)](https://github.com/MukundhArul/Nyx/releases/download/v1.5.0/Nyx.exe) and run it, or [build from source](#build-from-source). The executable includes Python and both companions.
 2. Right-click the companion or its system tray icon and choose **Settings… → Appearance → Sprite Sheet**.
 3. Select **Nyx** or **Toothless** under **Companion**. The preview updates immediately. Try moving the pointer close, typing a few words, or dragging the character.
 
@@ -26,6 +26,14 @@ Move the pointer near the resting cat for a wave. Move away and wait six seconds
 
 Toothless shares Nyx’s 12 animation triggers. His ears flick, his wings unfold during stretches, and he flaps them when you pick him up. Try typing while music is playing to see the combined animation.
 
+## Wardrobe in v1.5.0
+
+Right-click your companion and open **Wardrobe**. Pick the **Golden Crown** with a turquoise jewel, the violet **Wizard Hat** with a gold star, or the striped **Party Hat**. Choose **None** to take it off.
+
+![Golden crown, wizard hat and party hat on sprite Nyx, particle Nyx and Toothless](sprites/wardrobe.png)
+
+The rows show Nyx in Sprite Sheet mode, Nyx in Particle Generator mode, and Toothless. Each hat follows the head as it moves. Hats hide during typing, music, and stretching, then return automatically.
+
 ## Controls
 
 | Action | Result |
@@ -38,9 +46,9 @@ Toothless shares Nyx’s 12 animation triggers. His ears flick, his wings unfold
 | **Settings → Timers** | Configure stretch and water reminders, Pomodoro intervals, and scheduled messages. |
 | **Exit Nyx** | Close the app and stop its input listeners. |
 
-**Sprite Sheet** uses hand-drawn pixel frames and nine gaze positions, including a centered look. Closed eyes and foreground effects take priority over gaze. Hats hide during typing, music, and stretching.
+**Sprite Sheet** uses hand-drawn pixel frames and nine gaze positions, including a centered look. Closed eyes and foreground effects take priority over gaze.
 
-**Particle Generator** draws Nyx from a shared pixel model with spring motion for the head, gaze, paws and body. The same headphones follow the ears while Nyx listens to music and types. Choose from seven coats — Black, Slate, Navy, Espresso, Tuxedo, Ginger, and Calico. Switching back restores your sprite character.
+**Particle Generator** gives Nyx round cheeks and a full belly with one continuous outline. Spring motion keeps the head, gaze, paws and body moving together. The headphones follow the ears while Nyx listens to music and types. Choose from seven coats — Black, Slate, Navy, Espresso, Tuxedo, Ginger, and Calico. Switching back restores your sprite character.
 
 ### Play with Nyx in Particle Generator mode
 

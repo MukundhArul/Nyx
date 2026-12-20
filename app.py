@@ -59,85 +59,76 @@ ACCESSORIES = {
     "crown": {
         "name": "Golden Crown",
         "icon": "👑",
-        "desc": "Grand royal gold crown with sparkling jewel insets",
+        "desc": "Honey gold with a turquoise gem",
         "sprite": [
-            ".W.....W.....W.",
-            "WGW...WGW...WGW",
-            "WGGW.WGGGW.WGGW",
-            "WGGGWWGGGWGGGGW",
-            "WGgGGggGGggGGgW",
-            "WGRBgRGBggGRBgW",
-            "WGGGGGGGGGGGGGW",
-            ".WGGGGGGGGGGGW.",
-            "..WWWWWWWWWWW..",
+            ".....##.....",
+            "##..#LL#..##",
+            "#L##LGGL##L#",
+            "#GLGGSSGGLG#",
+            ".#GGSTTSGG#.",
+            ".#LSSTTSSL#.",
+            ".#GGGLLGGG#.",
+            "..########..",
         ],
         "colors": {
-            'W': QColor(255, 255, 255),
-            'G': QColor(255, 215, 0),
-            'g': QColor(220, 145, 0),
-            'R': QColor(255, 30, 70),
-            'B': QColor(0, 220, 255),
-            '#': QColor(50, 35, 0),
+            "#": QColor("#4b2934"), "L": QColor("#fff4aa"),
+            "G": QColor("#ffc64d"), "S": QColor("#c67827"),
+            "T": QColor("#4bf4d6"),
         },
-        "offset": (6, -5),
     },
     "wizard": {
         "name": "Wizard Hat",
         "icon": "🧙",
-        "desc": "Grand mystical purple hat with glowing star band",
+        "desc": "Midnight violet with a gold star",
         "sprite": [
-            "........YYY......",
-            "........YYY......",
-            ".........W.......",
-            "........WPPW.....",
-            ".......WPpPW.....",
-            ".......WPPPW.....",
-            "......WPpPPW.....",
-            "......WPPPPW.....",
-            ".....WPPpPPPW....",
-            "....WPPPPPPPW....",
-            "...WYYYYYYYYYW...",
-            "...WYgBggBgGYW...",
-            "..WPPPPPPPPPPPW..",
-            ".WWWWWWWWWWWWWWW.",
-            ".###############.",
+            ".........####...",
+            ".......##LLPP#..",
+            "......#LLPP###..",
+            "......#LPPS#....",
+            ".....#LPPPS#....",
+            ".....#LPGPPS#...",
+            "....#LPGGGPS#...",
+            "....#LPPGPPS#...",
+            "...#LPPPPPSSS#..",
+            "...#BBBBGGBBB#..",
+            "..##BBBGLLGBB##.",
+            ".#LLPPPPGGPPPS#.",
+            "#PPPPPPPPPPSSSS#",
+            ".##############.",
         ],
         "colors": {
-            'W': QColor(255, 255, 255),
-            'P': QColor(138, 65, 225),
-            'p': QColor(78, 30, 140),
-            'Y': QColor(255, 215, 0),
-            'g': QColor(215, 140, 0),
-            'B': QColor(0, 230, 255),
-            '#': QColor(25, 12, 45),
+            "#": QColor("#241936"), "L": QColor("#c7adff"),
+            "P": QColor("#8863d5"), "S": QColor("#533891"),
+            "B": QColor("#452455"), "G": QColor("#ffce59"),
         },
-        "offset": (5, -10),
     },
     "party": {
         "name": "Party Hat",
         "icon": "🎉",
-        "desc": "Joyful festive party cone hat with confetti & pom-pom",
+        "desc": "Candy stripes and a sunny pom-pom",
         "sprite": [
-            "....WW....",
-            "...WYYW...",
             "....##....",
-            "...#CC#...",
-            "..#CCCC#..",
-            "..#YYYY#..",
-            ".#YYYYYY#.",
-            ".#MMMMMM#.",
-            "#MMMMMMMM#",
-            "#WWWWWWWW#",
+            "...#LY#...",
+            "...#YY#...",
+            "....##....",
+            "....PP....",
+            "...#PP#...",
+            "...#LW#...",
+            "..#LWWP#..",
+            "..#WPPD#..",
+            ".#PPPDWW#.",
+            ".#PDWWWG#.",
+            "#WWWWGGGG#",
+            "#GGGGGGGG#",
+            ".########.",
         ],
         "colors": {
-            'W': QColor(255, 255, 255),
-            'Y': QColor(255, 215, 0),
-            'C': QColor(0, 215, 235),
-            'M': QColor(245, 55, 140),
-            '#': QColor(40, 25, 50),
+            "#": QColor("#46233c"), "L": QColor("#fff5bd"),
+            "Y": QColor("#ffcb55"), "P": QColor("#ff7994"),
+            "D": QColor("#df447b"), "W": QColor("#fff4e4"),
+            "G": QColor("#5fe1cd"),
         },
-        "offset": (8, -7),
-    }
+    },
 }
 
 COAT_PRESETS = {
@@ -1877,7 +1868,6 @@ class PetWidget(QWidget):
             dest_x, dest_y = self.draw_sheet(painter, anim_name, cx, floor_y, pixel_size)
         else:
             dest_x, dest_y = self.cat.draw(painter, self, anim_name, cx, floor_y, pixel_size)
-        # 3.5 Draw Equipped Wardrobe Accessory (Ribbon, Hat, Crown)
         # Suppress accessories while typing, listening to music, or stretching
         is_typing_active = (anim_name in ["TYPING", "TYPING_MUSIC"] or getattr(self, 'is_typing', False))
         is_music_active = (anim_name in ["VIBING", "TYPING_MUSIC"] or getattr(self, 'is_listening_to_music', False))
@@ -1891,24 +1881,24 @@ class PetWidget(QWidget):
             acc_data = ACCESSORIES[acc_key]
             acc_sprite = acc_data.get("sprite", [])
             acc_colors = acc_data.get("colors", {})
-            off_x, off_y = acc_data["offset"]
-            
-            if not sheet:
-                off_x = 13 - max(map(len, acc_sprite)) / 2
-            acc_px_x = int(dest_x + off_x * pixel_size)
-            acc_px_y = int(dest_y + off_y * pixel_size)
+            # Align the brim to the moving forehead, independent of hat size.
+            brim = 5
+            if sheet:
+                brim = 6 if self.atlas is self.atlases.get("toothless") else 4
+            cell = pixel_size * .75 if sheet else pixel_size
+            center = dest_x + 13 * pixel_size
+            baseline = dest_y + brim * pixel_size
+            # Round shared edges once so fractional sizes leave no gaps.
+            width = len(acc_sprite[0])
+            xs = [center + round((i - width / 2) * cell) for i in range(width + 1)]
+            ys = [baseline - round(i * cell) for i in range(len(acc_sprite), -1, -1)]
             
             painter.setPen(Qt.PenStyle.NoPen)
             for sy, sline in enumerate(acc_sprite):
                 for sx, sch in enumerate(sline):
                     if sch in acc_colors:
-                        painter.setBrush(acc_colors[sch])
-                        painter.drawRect(
-                            acc_px_x + sx * pixel_size,
-                            acc_px_y + sy * pixel_size,
-                            pixel_size,
-                            pixel_size
-                        )
+                        painter.fillRect(xs[sx], ys[sy], xs[sx+1] - xs[sx],
+                                         ys[sy+1] - ys[sy], acc_colors[sch])
 
         # Rising heat steam vapors when cat is angry or hot from typing (matching Image 5 reference)
         if (is_angry or heat > 0.40) and anim_name == "TYPING":
