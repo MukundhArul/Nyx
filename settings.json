@@ -1,5 +1,5 @@
 {
-    "render_mode": "sheet",
+    "render_mode": "particles",
     "scale_factor": 3.0,
     "react_to_typing": true,
     "stretch_interval_min": 30,
@@ -19,6 +19,7 @@
     "matrix_nose_g": 140,
     "matrix_nose_b": 165,
     "coat_preset": "black",
-    "accessory": "none",
-    "sprite_character": "nyx"
+    "accessory": "crown",
+    "sprite_character": "toothless",
+    "particle_play": true
 }
