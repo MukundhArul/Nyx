@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QMenu, QInputDialog, QSystem
                              QTabWidget, QRadioButton)
 # pyrefly: ignore [missing-import]
 from PyQt6.QtGui import (QPainter, QCursor, QColor, QAction, QFont, QPixmap,
-                         QIcon, QPolygonF, QPen, QRadialGradient)
+                         QIcon, QPolygonF, QRadialGradient)
 # pyrefly: ignore [missing-import]
 from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QTimer, pyqtSignal, QThread, QDateTime
 from pynput import mouse, keyboard
@@ -44,9 +44,6 @@ DEFAULT_SETTINGS = {
     "matrix_r": 24,
     "matrix_g": 24,
     "matrix_b": 27,
-    "matrix_outline_r": 20,
-    "matrix_outline_g": 20,
-    "matrix_outline_b": 20,
     "coat_preset": "black",
     "accessory": "none"
 }
@@ -58,7 +55,6 @@ ACCESSORIES = {
         "desc": "Natural Nyx without accessories",
         "sprite": [],
         "colors": {},
-        "offsets": {},
     },
     "crown": {
         "name": "Golden Crown",
@@ -83,16 +79,12 @@ ACCESSORIES = {
             'B': QColor(0, 220, 255),
             '#': QColor(50, 35, 0),
         },
-        "offsets": {
-            "IDLE": (6, -5),
-            "DRAGGED": (6, -5),
-            "SLEEPING": (6, -5),
-        }
+        "offset": (6, -5),
     },
     "wizard": {
         "name": "Wizard Hat",
         "icon": "🧙",
-        "desc": "Grand mystical purple hat with glowing golden star band",
+        "desc": "Grand mystical purple hat with glowing star band",
         "sprite": [
             "........YYY......",
             "........YYY......",
@@ -119,16 +111,12 @@ ACCESSORIES = {
             'B': QColor(0, 230, 255),
             '#': QColor(25, 12, 45),
         },
-        "offsets": {
-            "IDLE": (5, -10),
-            "DRAGGED": (5, -10),
-            "SLEEPING": (5, -10),
-        }
+        "offset": (5, -10),
     },
     "party": {
         "name": "Party Hat",
         "icon": "🎉",
-        "desc": "Joyful festive party cone hat with confetti stripes & pom-pom",
+        "desc": "Joyful festive party cone hat with confetti & pom-pom",
         "sprite": [
             "....WW....",
             "...WYYW...",
@@ -148,11 +136,7 @@ ACCESSORIES = {
             'M': QColor(245, 55, 140),
             '#': QColor(40, 25, 50),
         },
-        "offsets": {
-            "IDLE": (8, -7),
-            "DRAGGED": (8, -7),
-            "SLEEPING": (8, -7),
-        }
+        "offset": (8, -7),
     }
 }
 
@@ -161,7 +145,6 @@ COAT_PRESETS = {
         "name": "Black",
         "icon": "🌑",
         "r": 24, "g": 24, "b": 27,
-        "outline_r": 20, "outline_g": 20, "outline_b": 20,
         "nose_r": 255, "nose_g": 140, "nose_b": 165,
         "hex": "#18181B",
         "desc": "Classic sleek obsidian midnight shade"
@@ -170,7 +153,6 @@ COAT_PRESETS = {
         "name": "Slate",
         "icon": "🌪️",
         "r": 72, "g": 78, "b": 92,
-        "outline_r": 40, "outline_g": 44, "outline_b": 54,
         "nose_r": 255, "nose_g": 150, "nose_b": 170,
         "hex": "#484E5C",
         "desc": "Cool smoky graphite slate shade"
@@ -179,7 +161,6 @@ COAT_PRESETS = {
         "name": "Navy",
         "icon": "🌊",
         "r": 34, "g": 56, "b": 96,
-        "outline_r": 18, "outline_g": 30, "outline_b": 54,
         "nose_r": 255, "nose_g": 145, "nose_b": 175,
         "hex": "#223860",
         "desc": "Deep oceanic midnight starlight blue"
@@ -188,7 +169,6 @@ COAT_PRESETS = {
         "name": "Espresso",
         "icon": "☕",
         "r": 84, "g": 52, "b": 38,
-        "outline_r": 48, "outline_g": 28, "outline_b": 20,
         "nose_r": 255, "nose_g": 155, "nose_b": 160,
         "hex": "#543426",
         "desc": "Rich roasted coffee mocha brown"
@@ -197,7 +177,6 @@ COAT_PRESETS = {
         "name": "Tuxedo",
         "icon": "🎩",
         "r": 24, "g": 24, "b": 27,
-        "outline_r": 20, "outline_g": 20, "outline_b": 20,
         "nose_r": 255, "nose_g": 140, "nose_b": 165,
         "hex": "#24242A",
         "desc": "Dapper black cat with crisp white chest ascot"
@@ -206,7 +185,6 @@ COAT_PRESETS = {
         "name": "Ginger",
         "icon": "🧡",
         "r": 230, "g": 120, "b": 38,
-        "outline_r": 150, "outline_g": 60, "outline_b": 15,
         "nose_r": 255, "nose_g": 145, "nose_b": 160,
         "hex": "#E67826",
         "desc": "Warm marmalade tabby with sweet cinnamon stripes"
@@ -215,7 +193,6 @@ COAT_PRESETS = {
         "name": "Calico",
         "icon": "🎨",
         "r": 218, "g": 222, "b": 228,
-        "outline_r": 180, "outline_g": 185, "outline_b": 195,
         "nose_r": 255, "nose_g": 140, "nose_b": 165,
         "hex": "#DADEE4",
         "desc": "Soft light grey with abstract ginger and obsidian blotches"
@@ -371,24 +348,18 @@ class SettingsWindow(QWidget):
         wardrobe_layout.addWidget(w_desc)
         
         self.acc_buttons = []
-        acc_list = [
-            ("none", "None", "❌", "Natural Nyx without accessories"),
-            ("crown", "Golden Crown", "👑", "Grand royal gold crown with sparkling jewel insets"),
-            ("wizard", "Wizard Hat", "🧙", "Grand mystical purple hat with glowing star band"),
-            ("party", "Party Hat", "🎉", "Joyful festive party cone hat with confetti & pom-pom"),
-        ]
         
         acc_cards_layout = QGridLayout()
         acc_cards_layout.setSpacing(8)
         
-        for idx, (key, name, icon, desc) in enumerate(acc_list):
-            btn = QPushButton(f"{icon}  {name}\n    {desc}")
+        for idx, (key, info) in enumerate(ACCESSORIES.items()):
+            btn = QPushButton(f"{info['icon']}  {info['name']}\n    {info['desc']}")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda checked, k=key: self.set_accessory(k))
             row = idx // 2
             col = idx % 2
             acc_cards_layout.addWidget(btn, row, col)
-            self.acc_buttons.append((btn, key, icon, name))
+            self.acc_buttons.append((btn, key))
             
         wardrobe_layout.addLayout(acc_cards_layout)
         
@@ -425,13 +396,13 @@ class SettingsWindow(QWidget):
         size_layout = QVBoxLayout()
         size_btns_layout = QHBoxLayout()
         size_btns_layout.setSpacing(8)
-        self.size_presets = [
+        size_presets = [
             ("Small", 2.0),
             ("Medium", 3.0),
             ("Large", 4.0),
         ]
         self.size_buttons = []
-        for name, factor in self.size_presets:
+        for name, factor in size_presets:
             btn = QPushButton(name)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda checked, f=factor: self.set_size(f))
@@ -634,7 +605,7 @@ class SettingsWindow(QWidget):
 
     def update_wardrobe_buttons_ui(self):
         current_acc = self.pet.settings.get("accessory", "none")
-        for btn, key, icon, name in self.acc_buttons:
+        for btn, key in self.acc_buttons:
             if key == current_acc:
                 btn.setStyleSheet("""
                     QPushButton {
@@ -681,10 +652,7 @@ class SettingsWindow(QWidget):
         for btn, factor in self.size_buttons:
             is_active = (round(factor) == curr_scale)
             if is_active:
-                for name, f in self.size_presets:
-                    if round(f) == curr_scale:
-                        matched_name = name
-                        break
+                matched_name = btn.text()
             border_col = "#5c6bc0" if is_active else "#444455"
             border_width = "2px" if is_active else "1px"
             bg_col = "#2a2d3d" if is_active else "#1e1e28"
@@ -753,15 +721,9 @@ class SettingsWindow(QWidget):
             return
         preset = COAT_PRESETS[preset_key]
         self.pet.settings["coat_preset"] = preset_key
-        self.pet.settings["matrix_r"] = preset["r"]
-        self.pet.settings["matrix_g"] = preset["g"]
-        self.pet.settings["matrix_b"] = preset["b"]
-        self.pet.settings["matrix_outline_r"] = preset.get("outline_r", 20)
-        self.pet.settings["matrix_outline_g"] = preset.get("outline_g", 20)
-        self.pet.settings["matrix_outline_b"] = preset.get("outline_b", 20)
-        self.pet.settings["matrix_nose_r"] = preset.get("nose_r", 255)
-        self.pet.settings["matrix_nose_g"] = preset.get("nose_g", 140)
-        self.pet.settings["matrix_nose_b"] = preset.get("nose_b", 165)
+        for channel in "rgb":
+            self.pet.settings["matrix_" + channel] = preset[channel]
+            self.pet.settings["matrix_nose_" + channel] = preset["nose_" + channel]
         self.update_preset_buttons_ui()
         self.pet.save_and_apply_settings()
         if hasattr(self.pet, 'update_tray_coat_checks'):
@@ -1169,17 +1131,11 @@ class PetWidget(QWidget):
         # Wardrobe Submenu
         wardrobe_menu = tray_menu.addMenu("Wardrobe 🎩")
         self.tray_wardrobe_actions = {}
-        wardrobe_items = [
-            ("none", ("None", "❌")),
-            ("crown", ("Golden Crown", "👑")),
-            ("wizard", ("Wizard Hat", "🧙")),
-            ("party", ("Party Hat", "🎉")),
-        ]
-        for k, info in wardrobe_items:
-            act = QAction(f"{info[1]}  {info[0]}", self)
+        for k, info in ACCESSORIES.items():
+            act = QAction(f"{info['icon']}  {info['name']}", self)
             act.setCheckable(True)
             act.setChecked(self.settings.get("accessory", "none") == k)
-            act.triggered.connect(lambda checked, acc_k=k: self.set_accessory_from_tray(acc_k))
+            act.triggered.connect(lambda checked, key=k: self.settings_window.set_accessory(key))
             wardrobe_menu.addAction(act)
             self.tray_wardrobe_actions[k] = act
 
@@ -1197,7 +1153,7 @@ class PetWidget(QWidget):
             act = QAction(f"{info['icon']}  {info['name']}", self)
             act.setCheckable(True)
             act.setChecked(self.settings.get("coat_preset", "black") == k)
-            act.triggered.connect(lambda checked, coat_k=k: self.set_coat_preset_from_tray(coat_k))
+            act.triggered.connect(lambda checked, key=k: self.settings_window.set_coat_preset(key))
             coat_menu.addAction(act)
             self.tray_coat_actions[k] = act
 
@@ -1219,39 +1175,11 @@ class PetWidget(QWidget):
 
 
 
-    def set_accessory_from_tray(self, acc_key):
-        self.settings["accessory"] = acc_key
-        save_settings(self.settings)
-        self.update_tray_wardrobe_checks()
-        if hasattr(self, 'settings_window') and self.settings_window and self.settings_window.isVisible():
-            self.settings_window.update_wardrobe_buttons_ui()
-        self.update()
-
     def update_tray_wardrobe_checks(self):
         curr = self.settings.get("accessory", "none")
         if hasattr(self, 'tray_wardrobe_actions'):
             for k, act in self.tray_wardrobe_actions.items():
                 act.setChecked(k == curr)
-
-    def set_coat_preset_from_tray(self, coat_key):
-        if hasattr(self, 'settings_window') and self.settings_window:
-            self.settings_window.set_coat_preset(coat_key)
-        else:
-            if coat_key in COAT_PRESETS:
-                p = COAT_PRESETS[coat_key]
-                self.settings["coat_preset"] = coat_key
-                self.settings["matrix_r"] = p["r"]
-                self.settings["matrix_g"] = p["g"]
-                self.settings["matrix_b"] = p["b"]
-                self.settings["matrix_outline_r"] = p.get("outline_r", 20)
-                self.settings["matrix_outline_g"] = p.get("outline_g", 20)
-                self.settings["matrix_outline_b"] = p.get("outline_b", 20)
-                self.settings["matrix_nose_r"] = p.get("nose_r", 255)
-                self.settings["matrix_nose_g"] = p.get("nose_g", 140)
-                self.settings["matrix_nose_b"] = p.get("nose_b", 165)
-                save_settings(self.settings)
-                self.update_tray_coat_checks()
-                self.update()
 
     def update_tray_coat_checks(self):
         curr = self.settings.get("coat_preset", "black")
@@ -1370,6 +1298,13 @@ class PetWidget(QWidget):
             self.wake_up()
         self.update()
             
+    def update_typing_speed(self, now):
+        # A three-second window, with enough samples to ignore short bursts.
+        self.keystroke_times = [t for t in self.keystroke_times if now - t <= 3.0]
+        count = len(self.keystroke_times)
+        duration = now - self.keystroke_times[0] if count else 0
+        self.current_wpm = (count / 5) / (duration / 60) if count >= 6 and duration >= 1.2 else 0.0
+
     def on_typing_activity(self):
         if not self.settings.get("react_to_typing", True):
             return
@@ -1386,21 +1321,9 @@ class PetWidget(QWidget):
         self.sprite_paw ^= 1
         self.sprite_start = self.tick_count
         
-        # Calculate WPM over 3.0 second sliding window
-        now = time.time()
+        now = time.monotonic()
         self.keystroke_times.append(now)
-        self.keystroke_times = [t for t in self.keystroke_times if now - t <= 3.0]
-        # Require at least 6 keys over >= 1.2s to establish actual sustained typing speed
-        if len(self.keystroke_times) >= 6:
-            dt = now - self.keystroke_times[0]
-            if dt >= 1.2:
-                self.current_wpm = (len(self.keystroke_times) / 5.0) / (dt / 60.0)
-            else:
-                self.current_wpm = 0.0
-        else:
-            self.current_wpm = 0.0
-
-        # Trigger angry red mode ONLY when sustained typing speed strictly exceeds 60 WPM!
+        self.update_typing_speed(now)
         if self.current_wpm >= 60.0:
             self.is_angry = True
             self.typing_heat = min(1.0, getattr(self, 'typing_heat', 0.0) + 0.15)
@@ -1669,18 +1592,8 @@ class PetWidget(QWidget):
                     self.is_blinking = True
                     self.blink_duration = 3
 
-        # Update WPM sliding window
-        now = time.time()
-        self.keystroke_times = [t for t in self.keystroke_times if now - t <= 3.0]
-        if len(self.keystroke_times) >= 6:
-            dt = now - self.keystroke_times[0]
-            if dt >= 1.2:
-                self.current_wpm = (len(self.keystroke_times) / 5.0) / (dt / 60.0)
-            else:
-                self.current_wpm = 0.0
-        else:
-            self.current_wpm = 0.0
-
+        if self.keystroke_times:
+            self.update_typing_speed(time.monotonic())
         if self.current_wpm < 55.0:
             self.is_angry = False
 
@@ -1978,16 +1891,7 @@ class PetWidget(QWidget):
             acc_data = ACCESSORIES[acc_key]
             acc_sprite = acc_data.get("sprite", [])
             acc_colors = acc_data.get("colors", {})
-            offsets = acc_data.get("offsets", {})
-            
-            if anim_name == "DRAGGED":
-                off_key = "DRAGGED"
-            elif anim_name == "SLEEPING":
-                off_key = "SLEEPING"
-            else:
-                off_key = "IDLE"
-                
-            off_x, off_y = offsets.get(off_key, offsets.get("IDLE", (0, 0)))
+            off_x, off_y = acc_data["offset"]
             
             if not sheet:
                 off_x = 13 - max(map(len, acc_sprite)) / 2

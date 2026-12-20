@@ -16,6 +16,20 @@ def check():
     pet.monitor.wheel_activity.emit(-1)
     assert not pet.play.roll
     pet.settings_window.generator_button.click()
+    for key, action in pet.tray_wardrobe_actions.items():
+        action.trigger()
+        assert action.isChecked() and app.load_settings()["accessory"] == key
+        assert not pet.grab().isNull()
+    pet.settings_window.set_accessory("none")
+    pet.tray_coat_actions["ginger"].trigger()
+    assert app.load_settings()["matrix_r"] == app.COAT_PRESETS["ginger"]["r"]
+    pet.keystroke_times = [i / 5 for i in range(6)]
+    pet.update_typing_speed(1)
+    assert pet.current_wpm == 0
+    pet.update_typing_speed(1.2)
+    assert pet.current_wpm == 60
+    pet.update_typing_speed(5)
+    assert not pet.keystroke_times and pet.current_wpm == 0
     pet.scale_factor = 4
     preview = app.QPixmap(7*180, 3*210)
     preview.fill(app.QColor("#52627c"))
@@ -52,7 +66,7 @@ def check():
         pet.monitor.wheel_activity.emit(1)
         for _ in range(6):
             move(10, 17)
-        assert pet.play.feed == 6 and pet.play.roll_age == 18
+        assert pet.play.feed == 6 and pet.play.roll > 0
         for _ in range(56):
             move(10, 17)
         assert not pet.play.roll

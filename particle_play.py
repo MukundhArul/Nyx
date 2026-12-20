@@ -7,11 +7,11 @@ class ParticlePlay:
     def __init__(self):
         self.previous = None
         self.stroke = self.roll = 0
-        self.feed = self.target = self.roll_age = 0
+        self.feed = self.target = 0
 
     def scroll(self, delta):
         if not self.roll:
-            self.feed = self.target = self.roll_age = 0
+            self.feed = self.target = 0
         # Limit queued travel so a scroll reversal takes effect immediately.
         step = -max(-4, min(4, delta)) * 6
         pending = self.target - self.feed
@@ -27,7 +27,6 @@ class ParticlePlay:
         self.previous = x, y
         if self.roll:
             self.roll -= 1
-            self.roll_age += 1
             speed = 2 if abs(self.target - self.feed) > 10 else 1
             self.feed += max(-speed, min(speed, self.target - self.feed))
             return False
