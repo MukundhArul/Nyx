@@ -35,53 +35,67 @@ function draw(m,i,heads,eyes,looks){
  const rise=[0,1,3,5,7,8,8,8,6,4,2,0][i]
  const bow=stretch?rise:0, wash=groom?Math.floor(rise/2):0
  const jaw=yawn?Math.floor(rise/2):0
- const x=20+(music?Math.round(Math.sin(t)):0)-wash+(nap?-3:0)
- const y=nap?20+Math.min(0,breath):held?5:11+bow+wash-jaw+(music?beat-2:m===1?i%2:type?-1+Math.floor(beat/2):Math.min(0,breath))
+ const waveX=15-rise+[0,0,0,0,-1,0,1,0,-1,0,0,0][i]
+ const waveY=37-rise-Math.round(rise/4)
+ const x=20-wash+(nap?-3:0)
+ const y=nap?20+Math.min(0,breath):held?5:11+bow+wash-jaw+(music?beat-2:m===1?Math.max(0,breath):type?-1+Math.floor(beat/2):Math.min(0,breath))
  heads[m].push([x*2,y*2])
  // A folded wing opens into three scalloped flight membranes.
  const folded=['...11...','..1221..','.122421.','.1244411','12444421','14444112','14441212','.1412122','..1.1122','.....111']
- const opening=['..11.....','.12211...','1224221..','12444221.','144144421','141144421','11.141442','...11.142','......112','........1']
- const flying=['.1111...........','12222111........','1144422211......','.14414442211....','.141144444221...','..1.1441444421..','....14114444421.','....11.14411442.','.......141..1421','.......11....122','..............12']
- const flap=held?[2,2,1,0,0,1][i%6]:stretch?(rise>=6?2:rise>=3?1:0):music&&beat===2?1:0
+ // Interpolate the wing edges around a fixed shoulder pivot. Rasterize
+ // one side and reflect it, including the dark ribs and outer contour.
+ const spread=held?(1-Math.cos(t))/2:stretch?rise/8:music?beat*.12:0
  const wingY=held?21:28
  if(!nap){
-  if(flap===2)twins(1,wingY-6,flying)
-  else if(flap===1)twins(5,wingY-3,opening)
-  else twins(8,wingY+(m===1?i%2:0),folded)
-  if(flap&&!held)twins(12,32,['.1111','12221','12221','.1221','..111'])
+  const amount=spread
+  const span=Math.round(7+7*amount)
+  const wing=new Map()
+  for(let u=0;u<=span;u++){
+   const a=u/span
+   const source=Math.round(7*(1-a))
+   const ys=folded.map((r,j)=>r[source]!=='.'?j:-1).filter(v=>v>=0)
+   const high=wingY+Math.round(ys[0]*(1-amount)+amount*(-7*Math.sin(a*1.95)))
+   const low=wingY+Math.round(ys.at(-1)*(1-amount)+amount*(7-9*a-2*Math.abs(Math.sin(a*3*Math.PI))))
+   for(let j=high;j<=low;j++){
+    const rib=Math.abs(Math.sin((a+.08*(j-high)/6)*3*Math.PI))<.32&&j>high+1
+    const c=amount<.05?folded[j-wingY]?.[source]:j===high||j===low||u===span?'1':j===high+1||rib?'2':'4'
+    if(c&&c!=='.')wing.set((15-u)+j*40,c)
+   }
+  }
+  for(const [n,c] of wing){
+   const wx=n%40,wy=Math.floor(n/40)
+   const edge=amount>=.05&&(!wing.has(n-1)||!wing.has(n+1))
+   twins(wx,wy,[edge?'1':c])
+  }
+  if(!held)twins(12,32,['.1111','12221','12221','.1221','..111'])
   // Chest and haunches
   for(let j=21;j<=29&&!held;j++)stamp(16,j,['12222221'])
   twins(14,held?19:24,['....11','...122','..1222','.12222','.12222','112222','122222','122222','122222','122221','122211','.12211','..111.'])
   if(held){
-   for(let d of [-1,1]){
-    let a=d<0?15:21
-    stamp(a,29+d*Math.round(2*Math.sin(t)),['12221','12221','12221','12221','12221','.111.'])
-    stamp(a,24+d*Math.sign(breath),['1221','1221','1221','1111'])
-   }
+   const lift=Math.round(Math.cos(t))
+   twins(15,29+lift,['12221','12221','12221','12221','.111.'])
+   twins(15,24+lift,['1221','1221','1221','1111'])
   }else{
    if(type){
-    const keys=['.111111111111111111111111.','1eeeeeeeeeeeeeeeeeeeeeeee1','1f2f2f2f2f2f2f2f2f2f2f2f21','1ef2f2f2f2f2f2f2f2f2f2f2e1','12f2f2f26666666662f2f2f221','.111111111111111111111111.']
-    stamp(7,33,keys)
-   }
-   if(!type&&!flap&&m!==1){
-    twins(8,28,['...11...1222','..1221.12222','.12242112222','.12444122122','124444122122','144441122122','144412122212','.14122122221','..1.12212221','.....1101110'])
+    twins(7,33,['.111111111111','1eeeeeeeeeeee','1f2f2f2f2f2f2','1ef2f2f2f2f2f','12f2f2f266666','.111111111111'])
    }
    for(let side of [0,1]){
-    if(!type&&!flap&&m!==1&&!((wave||groom)&&rise&&!side))continue
     const d=side?1:-1
     const shift=type?d*2:0
     let a=(side?20:15)+shift
-    const tap=d*[2,1,-1,-2,-1,1][i%6]
-    const floor=type?32+tap:37-(m===1?Math.max(0,d*breath):0)
+    const tap=d*[1,1,0,-1,-1,0][i%6]
+    const floor=type?33+tap:37
     if(!side&&(wave||groom)&&rise){
-     const px=wave?15-rise+[0,0,0,0,-1,1,2,0,-1,0,0,0][i]:15-wash
-     const py=37-rise-(wave?2:0)
+     const px=wave?waveX:15-wash
+     const py=wave?waveY:37-rise
      for(let j=0;j<=8;j++)stamp(Math.round(16+(px-16)*j/8),Math.round(31+(py-32)*j/8),['12221','12221','11111'])
      stamp(px,py-4,['.111.','12221','12221','12221','.111.'])
     }else{
-     for(let r=type?29:30;r<=floor;r++)stamp(a,r,[r===floor?'11111':r<34?'21222':'12221'],false)
-     if(side)for(let r=30;r<Math.min(34,floor);r++)stamp(a,r,['22212'])
-     if(type&&tap===2)stamp(a,35,['.666.'])
+     for(let r=type?29:30;r<=floor;r++){
+      const row=r===floor?'11111':r<34?'21222':'12221'
+      stamp(a,r,[side?[...row].reverse().join(''):row])
+     }
+     if(type&&tap===1)stamp(a,35,['.666.'])
     }
    }
   }
@@ -95,7 +109,7 @@ function draw(m,i,heads,eyes,looks){
  function pair(a,b,rows){stamp(x-12+a,y+b,rows);stamp(x+11-a,y+b,rows,true)}
  pair(3,5,['......111','....11222','...122222','..1222222','212222222','122222222','122222222','122222222','122222222','.12222221','..1122222','....11111'])
  for(let d of [-1,1]){
-  let flick=(m===0||m===5||nap)&&i===(d===-1?3:4)?1:0
+  let flick=(m===0||m===5||nap)&&(i===3||i===4)?1:0
   stamp(x+(d===-1?-8:7)+d*flick,y+flick,['..11.','.1221','12221','12221','122221','.1221.','..11..'],d===1)
  }
  pair(1,5,['.1.','121','121','1221','.112'])
@@ -117,11 +131,11 @@ function draw(m,i,heads,eyes,looks){
  }
  if(groom&&wash>=2){
   stamp(x-3,y+14,['aa','a9'])
-  stamp(x-6,y+13-(i%3),['.111.','12221','12221','.111.'])
+  stamp(x-6,y+12+Math.round(Math.cos(t*2)),['.111.','12221','12221','.111.'])
  }
  if(wave&&rise>=6){
   stamp(4,17,['..d..','..d..','ddddd','..d..','..d..'])
-  stamp(15-rise+[0,0,0,0,-1,1,2,0,-1][i],31-rise,['.111.','12421','14241','12221','.111.'])
+  stamp(waveX,waveY-4,['.111.','12421','14241','12221','.111.'])
  }
  if(music){
   pair(2,3,['.....11111','...1188888','..18811111','.181','.181','.181'])

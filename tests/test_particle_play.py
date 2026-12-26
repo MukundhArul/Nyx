@@ -13,8 +13,41 @@ def check():
     pet = app.PetWidget()
     pet.anim_timer.stop()
     pet.logic_timer.stop()
-    pet.monitor.wheel_activity.emit(-1)
-    assert not pet.play.roll
+    win = pet.settings_window
+    win.show()
+    app.QApplication.processEvents()
+    assert win.preview_timer.isActive() and not win.scene.pixmap().isNull()
+    for tab in range(win.tabs.count()):
+        win.tabs.setCurrentIndex(tab)
+        assert not win.grab().isNull()
+    win.hide()
+    assert not win.preview_timer.isActive()
+    for key in app.SPRITE_CHARACTERS:
+        win.character_buttons[key].click()
+        if key == "toothless":
+            # Intentional gestures and drifting particles are excluded.
+            for pose in ("IDLE", "WATCHING", "DRAGGED", "STRETCHING", "YAWN"):
+                for i in range(12):
+                    frame = pet.sheet_frame(pose, i, 4).toImage()
+                    assert frame == frame.mirrored(True, False), (pose, i)
+        pet.monitor.wheel_activity.emit(-2)
+        for _ in range(12):
+            pet.update_animation()
+        assert pet.play.feed == 12 and pet.play.roll and not pet.sheet_action
+        assert not pet.grab().isNull()
+        pet.on_wheel(1)
+        for _ in range(6):
+            pet.update_animation()
+        assert pet.play.feed == 6
+        pet.on_typing_activity()
+        pet.update_animation()
+        assert not pet.play.roll
+        pet.is_typing = False
+        pet.typing_timer = 0
+    win.scroll_cb.click()
+    pet.on_wheel(1)
+    assert not pet.play.roll and not app.load_settings()["react_to_scroll"]
+    win.scroll_cb.click()
     pet.settings_window.character_buttons["billy"].click()
     assert pet.atlas and app.load_settings()["sprite_character"] == "billy"
     for name, animation in pet.atlas[1]["animations"].items():

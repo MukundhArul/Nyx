@@ -12,7 +12,7 @@ from ctypes import wintypes
 from PyQt6.QtWidgets import (QApplication, QWidget, QMenu, QInputDialog, QSystemTrayIcon,
                              QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QCheckBox, 
                              QLineEdit, QPushButton, QDateTimeEdit, QSpinBox, QGroupBox,
-                             QTabWidget, QRadioButton)
+                             QTabWidget, QSizePolicy)
 # pyrefly: ignore [missing-import]
 from PyQt6.QtGui import (QPainter, QCursor, QColor, QAction, QFont, QPixmap,
                          QIcon, QPolygonF, QRadialGradient)
@@ -23,6 +23,7 @@ from pynput import mouse, keyboard
 import pygetwindow as gw
 from particle_play import ParticlePlay
 from particle_cat import ParticleCat
+from settings_scene import preview_scene
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
@@ -34,6 +35,7 @@ DEFAULT_SETTINGS = {
     "sprite_character": "nyx",
     "scale_factor": 3.0,
     "react_to_typing": True,
+    "react_to_scroll": True,
     "stretch_interval_min": 30,
     "water_interval_min": 60,
     "pomodoro_enabled": False,
@@ -222,369 +224,250 @@ class SettingsWindow(QWidget):
         super().__init__()
         self.pet = pet_widget
         self.setWindowTitle("Nyx Settings")
-        self.setFixedSize(410, 550)
+        self.setObjectName("settings")
+        self.setWindowIcon(QIcon(os.path.join(RESOURCE_DIR, "cat.ico")))
+        self.resize(790, 620)
         self.setStyleSheet("""
-            QWidget {
-                background-color: #1e1e24;
-                color: #e0e0e0;
-                font-family: Arial;
-                font-size: 12px;
-            }
-            QTabWidget::pane {
-                border: 1px solid #36364c;
-                background-color: #1e1e28;
-                border-radius: 6px;
-                top: -1px;
-            }
-            QTabBar::tab {
-                background-color: #2b2b36;
-                color: #a0a0a0;
-                padding: 8px 14px;
-                margin-right: 4px;
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-                font-weight: bold;
-                font-size: 11px;
-            }
-            QTabBar::tab:selected {
-                background-color: #5c6bc0;
-                color: #ffffff;
-            }
-            QTabBar::tab:hover:!selected {
-                background-color: #383848;
-                color: #ffffff;
-            }
-            QRadioButton::indicator {
-                width: 10px;
-                height: 10px;
-                border: 2px solid #84869b;
-                border-radius: 7px;
-                background: #1e1e24;
-            }
-            QRadioButton::indicator:checked {
-                border-color: #b6deff;
-                background: #528cfa;
-            }
-            QGroupBox {
-                border: 1px solid #333;
-                margin-top: 10px;
-            }
-            QGroupBox::title {
-                subcontrol-origin: margin;
-                left: 10px;
-                padding: 0 3px;
-                color: #a0a0a0;
-            }
-            QLineEdit, QDateTimeEdit {
-                background-color: #2b2b36;
-                border: 1px solid #444;
-                padding: 5px;
-                border-radius: 4px;
-            }
-            QSpinBox {
-                background-color: #2b2b36;
-                border: 1px solid #444;
-                padding: 2px;
-                border-radius: 4px;
-            }
-            QSpinBox::up-button, QSpinBox::down-button {
-                width: 20px;
-            }
-            QPushButton {
-                background-color: #5c6bc0;
-                border: none;
-                padding: 5px 15px;
-                border-radius: 4px;
-                font-weight: bold;
-                color: white;
-            }
-            QPushButton:hover {
-                background-color: #7986cb;
-            }
-            QSlider::groove:horizontal {
-                border: 1px solid #999999;
-                height: 8px;
-                background: #2b2b36;
-                border-radius: 4px;
-            }
-            QSlider::handle:horizontal {
-                background: #90caf9;
-                border: 1px solid #5c6bc0;
-                width: 14px;
-                margin: -4px 0;
-                border-radius: 7px;
-            }
+            QWidget { color:#ebeaf8; font: 13px 'Segoe UI'; background:transparent; }
+            QWidget#settings { background:#14141f; }
+            QLabel#title { font-size:24px; font-weight:700; }
+            QLabel#hint { color:#acaec6; }
+            QTabWidget::pane { border:0; }
+            QTabBar::tab { padding:10px 18px; color:#acaec6; border-bottom:2px solid #303045; font-weight:600; }
+            QTabBar::tab:selected { color:#c5b3ff; border-color:#b29aff; }
+            QTabBar::tab:hover { color:white; }
+            QGroupBox { border:1px solid #343449; border-radius:13px; background:#202031;
+                        padding:27px 6px 4px; font-weight:600; }
+            QGroupBox::title { subcontrol-origin:margin; left:16px; top:10px; color:#d5d4eb; }
+            QPushButton, QLineEdit, QSpinBox, QDateTimeEdit {
+                border:1px solid #414158; border-radius:8px; background:#2d2d43;
+                padding:7px 10px; min-height:18px; }
+            QPushButton { font-weight:600; }
+            QPushButton:hover { background:#3a3855; border-color:#9381d0; }
+            QPushButton:checked { background:#453866; border-color:#ba9aff; color:#f7efff; }
+            QPushButton:focus, QLineEdit:focus, QDateTimeEdit:focus, QSpinBox:focus { border-color:#85dfd2; }
+            QPushButton#primary {background:#b9a1ff; color:#211c3b;}
+            QCheckBox {spacing:8px; padding:3px 0;}
+            QCheckBox::indicator {width:14px; height:14px; border:2px solid #676780; border-radius:8px; }
+            QCheckBox::indicator:checked {background:#92e7cb; border:3px solid #386459; width:12px; height:12px;}
+            QCheckBox:focus { color:#92e7cb; }
+            QWidget:disabled {color:#8888a2;}
         """)
-
-        # Root Layout with TabWidget
-        root_layout = QVBoxLayout()
-        root_layout.setContentsMargins(10, 10, 10, 10)
-        
+        root = QHBoxLayout(self)
+        root.setContentsMargins(20, 20, 20, 20)
+        root.setSpacing(22)
+        self.scene = QLabel()
+        self.scene.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
+        self.scene.setFixedWidth(258)
+        self.scene.setMinimumHeight(482)
+        root.addWidget(self.scene)
+        right = QVBoxLayout()
+        root.addLayout(right, 1)
+        heading = QHBoxLayout()
+        title = QLabel("Settings")
+        title.setObjectName("title")
+        heading.addWidget(title)
+        heading.addStretch()
+        saved = QLabel("Changes save automatically")
+        saved.setObjectName("hint")
+        heading.addWidget(saved)
+        right.addLayout(heading)
         self.tabs = QTabWidget()
-        
-        # ==========================================
-        # TAB 1: 🎩 WARDROBE (Ribbons & Hats)
-        # ==========================================
-        tab_wardrobe = QWidget()
-        wardrobe_layout = QVBoxLayout()
-        wardrobe_layout.setContentsMargins(10, 12, 10, 10)
-        wardrobe_layout.setSpacing(10)
-        
-        w_title = QLabel("Nyx's Wardrobe")
-        w_title.setStyleSheet("font-size: 13px; font-weight: bold; color: #ffffff;")
-        wardrobe_layout.addWidget(w_title)
-        
-        w_desc = QLabel("Equip an adorable pixel accessory for Nyx to wear:")
-        w_desc.setStyleSheet("color: #a0a5b5; font-size: 11px;")
-        wardrobe_layout.addWidget(w_desc)
-        
-        self.acc_buttons = []
-        
-        acc_cards_layout = QGridLayout()
-        acc_cards_layout.setSpacing(8)
-        
-        for idx, (key, info) in enumerate(ACCESSORIES.items()):
-            btn = QPushButton(f"{info['icon']}  {info['name']}\n    {info['desc']}")
+        right.addWidget(self.tabs)
+
+        def page(name):
+            panel = QWidget()
+            layout = QVBoxLayout(panel)
+            layout.setContentsMargins(0, 14, 0, 0)
+            layout.setSpacing(10)
+            self.tabs.addTab(panel, name)
+            return layout
+
+        def group(layout, name):
+            card = QGroupBox(name)
+            layout.addWidget(card)
+            return QVBoxLayout(card)
+
+        def choice(label, callback):
+            btn = QPushButton(label)
+            btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda checked, k=key: self.set_accessory(k))
-            row = idx // 2
-            col = idx % 2
-            acc_cards_layout.addWidget(btn, row, col)
+            btn.clicked.connect(callback)
+            return btn
+
+        wardrobe = page("Wardrobe")
+        appearance = page("Appearance")
+        timers = page("Timers")
+        self.tabs.setCurrentIndex(1)
+        self.acc_buttons = []
+        hats = group(wardrobe, "Headwear")
+        for key, info in ACCESSORIES.items():
+            btn = choice(info["name"], lambda checked, k=key: self.set_accessory(k))
+            btn.setMinimumHeight(49)
+            btn.setToolTip(info["desc"])
+            icon = QPixmap(54, 44)
+            icon.fill(Qt.GlobalColor.transparent)
+            p = QPainter(icon)
+            rows = info["sprite"]
+            if rows:
+                for y, row in enumerate(rows):
+                    for x, ch in enumerate(row):
+                        if ch != ".":
+                            p.fillRect(27 - len(row)*3//2 + x*3, 22 - len(rows)*3//2 + y*3,
+                                       3, 3, info["colors"][ch])
+            else:
+                p.setPen(QColor("#b2afca"))
+                p.drawEllipse(17, 12, 20, 20)
+                p.drawLine(20, 29, 34, 15)
+            p.end()
+            btn.setIcon(QIcon(icon))
+            btn.setIconSize(icon.size())
+            hats.addWidget(btn)
             self.acc_buttons.append((btn, key))
-            
-        wardrobe_layout.addLayout(acc_cards_layout)
-        
-        self.wardrobe_status_label = QLabel()
-        self.wardrobe_status_label.setStyleSheet("font-size: 12px; font-weight: bold; color: #80cbc4; margin-top: 6px;")
-        wardrobe_layout.addWidget(self.wardrobe_status_label)
-        wardrobe_layout.addStretch()
-        tab_wardrobe.setLayout(wardrobe_layout)
+        note = QLabel("Hats come off during music, typing and stretches.")
+        note.setObjectName("hint")
+        wardrobe.addWidget(note)
+        wardrobe.addStretch()
         self.update_wardrobe_buttons_ui()
-        
-        # ==========================================
-        # TAB 2: 🎨 APPEARANCE (Size & Coat Color)
-        # ==========================================
-        tab_appearance = QWidget()
-        app_layout = QVBoxLayout()
-        app_layout.setContentsMargins(10, 12, 10, 10)
-        app_layout.setSpacing(12)
-        
-        renderer = QGroupBox("Rendering mode")
-        choices = QHBoxLayout(renderer)
-        self.sheet_button = QRadioButton("Sprite Sheet")
-        self.generator_button = QRadioButton("Particle Generator")
-        choices.addWidget(self.sheet_button)
-        choices.addWidget(self.generator_button)
+
+        modes = group(appearance, "Rendering mode")
+        choices = QHBoxLayout()
+        modes.addLayout(choices)
+        self.sheet_button = QPushButton("Sprite Sheet")
+        self.generator_button = QPushButton("Particle Generator")
+        for button in (self.sheet_button, self.generator_button):
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            choices.addWidget(button)
         self.sheet_button.setEnabled(self.pet.atlas is not None)
-        if self.pet.atlas is None:
-            self.sheet_button.setToolTip("No valid sprite sheets found in the sprites folder.")
         self.sheet_button.setChecked(self.pet.uses_sheet())
         self.generator_button.setChecked(not self.pet.uses_sheet())
-        app_layout.addWidget(renderer)
 
-        # Cat Size (Small, Medium, Large)
-        size_group = QGroupBox("Companion Size")
-        size_layout = QVBoxLayout()
-        size_btns_layout = QHBoxLayout()
-        size_btns_layout.setSpacing(8)
-        size_presets = [
-            ("Small", 2.0),
-            ("Medium", 3.0),
-            ("Large", 4.0),
-        ]
-        self.size_buttons = []
-        for name, factor in size_presets:
-            btn = QPushButton(name)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda checked, f=factor: self.set_size(f))
-            size_btns_layout.addWidget(btn)
-            self.size_buttons.append((btn, factor))
-        size_layout.addLayout(size_btns_layout)
-        
-        self.size_status_label = QLabel()
-        self.size_status_label.setStyleSheet("font-size: 11px; margin-top: 4px;")
-        size_layout.addWidget(self.size_status_label)
-        size_group.setLayout(size_layout)
-        app_layout.addWidget(size_group)
-        self.update_size_buttons_ui()
-        
-        # --- Predefined Cat Coats (Solid Dark Shades & Special Skins) ---
-        color_group = QGroupBox("Cat Coats && Skins")
-        color_layout = QVBoxLayout()
-        color_layout.setSpacing(6)
-        
-        desc_label = QLabel("Choose a coat shade or special cat skin:")
-        desc_label.setStyleSheet("color: #a0a5b5; font-size: 11px;")
-        color_layout.addWidget(desc_label)
+        colors = group(appearance, "Companion")
+        self.coat_group = colors.parentWidget()
         self.characters = QWidget()
         buttons = QHBoxLayout(self.characters)
         buttons.setContentsMargins(0, 0, 0, 0)
         self.character_buttons = {}
-        for key, title in SPRITE_CHARACTERS.items():
-            button = QRadioButton(title)
-            button.setEnabled(self.pet.atlases[key] is not None)
-            button.setChecked(self.pet.atlas is not None and self.pet.atlas is self.pet.atlases[key])
-            button.clicked.connect(lambda checked, name=key: self.set_character(name))
-            buttons.addWidget(button)
-            self.character_buttons[key] = button
-        color_layout.addWidget(self.characters)
+        for key, name in SPRITE_CHARACTERS.items():
+            btn = QPushButton(name)
+            btn.setCheckable(True)
+            btn.setAutoExclusive(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setEnabled(self.pet.atlases[key] is not None)
+            btn.setChecked(self.pet.atlas is not None and self.pet.atlas is self.pet.atlases[key])
+            btn.clicked.connect(lambda checked, k=key: self.set_character(k))
+            buttons.addWidget(btn)
+            self.character_buttons[key] = btn
+        colors.addWidget(self.characters)
         self.pose_preview = QLabel()
         self.pose_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        color_layout.addWidget(self.pose_preview)
-        
-        swatches_layout = QGridLayout()
-        swatches_layout.setSpacing(8)
-        
+        colors.addWidget(self.pose_preview)
+        grid = QGridLayout()
+        colors.addLayout(grid)
         self.preset_buttons = []
-        for idx, (key, info) in enumerate(COAT_PRESETS.items()):
-            btn = QPushButton(f"{info['icon']} {info['name']}")
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(lambda checked, k=key: self.set_coat_preset(k))
-            row = idx // 4
-            col = idx % 4
-            swatches_layout.addWidget(btn, row, col)
+        for i, (key, info) in enumerate(COAT_PRESETS.items()):
+            btn = choice(info["name"], lambda checked, k=key: self.set_coat_preset(k))
+            btn.setToolTip(info["desc"])
+            btn.setStyleSheet(f"QPushButton {{border-bottom:4px solid {info['hex']}; padding:5px;}}"
+                              "QPushButton:checked {border-bottom-color:#95ecd6;}")
+            grid.addWidget(btn, i//4, i%4)
             self.preset_buttons.append((btn, key, info["hex"]))
-            
-        color_layout.addLayout(swatches_layout)
-        
-        self.color_status_label = QLabel()
-        self.color_status_label.setStyleSheet("font-size: 11px; margin-top: 4px;")
-        color_layout.addWidget(self.color_status_label)
         self.update_preset_buttons_ui()
-        
-        color_group.setLayout(color_layout)
-        self.coat_group = color_group
-        self.coat_hint = desc_label
         self.update_render_controls()
         self.sheet_button.toggled.connect(self.set_render_mode)
-        app_layout.addWidget(color_group)
+        sizes = group(appearance, "Desktop size")
+        row = QHBoxLayout()
+        sizes.addLayout(row)
+        self.size_buttons = []
+        for factor, name in enumerate(("Small", "Medium", "Large"), 2):
+            btn = choice(name, lambda checked, f=factor: self.set_size(f))
+            row.addWidget(btn)
+            self.size_buttons.append((btn, factor))
+        self.update_size_buttons_ui()
 
-        # Behavior & Reactions
-        beh_group = QGroupBox("Behavior")
-        beh_layout = QVBoxLayout()
-        self.typing_cb = QCheckBox("React to typing (tap paws along with keystrokes)")
+        reactions = group(appearance, "Reactions")
+        row = QHBoxLayout()
+        reactions.addLayout(row)
+        self.typing_cb = QCheckBox("Typing")
         self.typing_cb.setChecked(self.pet.settings.get("react_to_typing", True))
-        self.typing_cb.stateChanged.connect(self.on_typing_changed)
-        beh_layout.addWidget(self.typing_cb)
-        beh_group.setLayout(beh_layout)
-        app_layout.addWidget(beh_group)
+        self.typing_cb.toggled.connect(self.on_typing_changed)
+        row.addWidget(self.typing_cb)
+        self.scroll_cb = QCheckBox("Paper roll on scroll")
+        self.scroll_cb.setChecked(self.pet.settings.get("react_to_scroll", True))
+        self.scroll_cb.toggled.connect(self.on_scroll_changed)
+        row.addWidget(self.scroll_cb)
+        appearance.addStretch()
 
-        app_layout.addStretch()
-        tab_appearance.setLayout(app_layout)
-        
-        # ==========================================
-        # TAB 3: ⏱️ TIMERS & REMINDERS (General)
-        # ==========================================
-        tab_general = QWidget()
-        gen_layout = QVBoxLayout()
-        gen_layout.setContentsMargins(10, 12, 10, 10)
-        gen_layout.setSpacing(10)
-        
-        # Intervals / Timers
-        int_group = QGroupBox("Timers")
-        int_layout = QVBoxLayout()
-        
-        s_row = QHBoxLayout()
-        s_row.addWidget(QLabel("Stretch break (min, 0 = off)"))
-        self.stretch_spin = QSpinBox()
-        self.stretch_spin.setMaximum(999)
-        self.stretch_spin.setValue(self.pet.settings["stretch_interval_min"])
-        self.stretch_spin.valueChanged.connect(self.on_stretch_changed)
-        s_row.addWidget(self.stretch_spin)
-        
-        test_stretch_btn = QPushButton("Stretch Nyx")
-        test_stretch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        test_stretch_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #2a2d3d;
-                color: #5c9aff;
-                border: 1px solid #5c6bc0;
-                border-radius: 5px;
-                padding: 4px 8px;
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #33364a;
-                border: 1px solid #7986cb;
-            }
-        """)
-        test_stretch_btn.clicked.connect(self.pet.trigger_stretch)
-        s_row.addWidget(test_stretch_btn)
-        int_layout.addLayout(s_row)
-        
-        w_row = QHBoxLayout()
-        w_row.addWidget(QLabel("Drink water (min, 0 = off)"))
-        self.water_spin = QSpinBox()
-        self.water_spin.setMaximum(999)
-        self.water_spin.setValue(self.pet.settings["water_interval_min"])
-        self.water_spin.valueChanged.connect(self.on_water_changed)
-        w_row.addWidget(self.water_spin)
-        int_layout.addLayout(w_row)
-        
-        self.pomo_cb = QCheckBox("Pomodoro enabled")
+        def interval(layout, label, key, handler):
+            line = QHBoxLayout()
+            line.addWidget(QLabel(label))
+            line.addStretch()
+            spin = QSpinBox()
+            spin.setRange(0 if "interval" in key else 1, 999)
+            spin.setSuffix(" min")
+            spin.setSpecialValueText("Off" if spin.minimum() == 0 else "")
+            spin.setValue(self.pet.settings[key])
+            spin.valueChanged.connect(handler)
+            line.addWidget(spin)
+            layout.addLayout(line)
+            return spin
+
+        breaks = group(timers, "Wellbeing")
+        self.stretch_spin = interval(breaks, "Stretch break", "stretch_interval_min", self.on_stretch_changed)
+        test = QPushButton("Try stretch")
+        test.clicked.connect(self.pet.trigger_stretch)
+        breaks.itemAt(0).layout().insertWidget(1, test)
+        self.water_spin = interval(breaks, "Drink water", "water_interval_min", self.on_water_changed)
+        focus = group(timers, "Pomodoro")
+        self.pomo_cb = QCheckBox("Enable focus sessions")
         self.pomo_cb.setChecked(self.pet.settings["pomodoro_enabled"])
-        self.pomo_cb.stateChanged.connect(self.on_pomo_cb_changed)
-        int_layout.addWidget(self.pomo_cb)
-        
-        pf_row = QHBoxLayout()
-        pf_row.addWidget(QLabel("Focus (min)"))
-        self.pomo_f_spin = QSpinBox()
-        self.pomo_f_spin.setMaximum(999)
-        self.pomo_f_spin.setValue(self.pet.settings["pomo_focus_min"])
-        self.pomo_f_spin.valueChanged.connect(self.on_pomo_f_changed)
-        pf_row.addWidget(self.pomo_f_spin)
-        int_layout.addLayout(pf_row)
-        
-        pb_row = QHBoxLayout()
-        pb_row.addWidget(QLabel("Break (min)"))
-        self.pomo_b_spin = QSpinBox()
-        self.pomo_b_spin.setMaximum(999)
-        self.pomo_b_spin.setValue(self.pet.settings["pomo_break_min"])
-        self.pomo_b_spin.valueChanged.connect(self.on_pomo_b_changed)
-        pb_row.addWidget(self.pomo_b_spin)
-        int_layout.addLayout(pb_row)
-        
-        int_group.setLayout(int_layout)
-        gen_layout.addWidget(int_group)
-        
-        # Reminders
-        rem_group = QGroupBox("Reminders")
-        rem_layout = QVBoxLayout()
+        self.pomo_cb.toggled.connect(self.on_pomo_cb_changed)
+        focus.addWidget(self.pomo_cb)
+        self.pomo_f_spin = interval(focus, "Focus", "pomo_focus_min", self.on_pomo_f_changed)
+        self.pomo_b_spin = interval(focus, "Break", "pomo_break_min", self.on_pomo_b_changed)
+        reminders = group(timers, "Schedule a reminder")
         self.rem_input = QLineEdit()
-        self.rem_input.setPlaceholderText("What should I remind you?")
-        rem_layout.addWidget(self.rem_input)
-        
-        rem_row = QHBoxLayout()
+        self.rem_input.setPlaceholderText("What should I remind you about?")
+        reminders.addWidget(self.rem_input)
+        row = QHBoxLayout()
         self.rem_date = QDateTimeEdit(QDateTime.currentDateTime())
-        self.rem_date.setDisplayFormat("dd-MM-yyyy HH:mm")
-        rem_row.addWidget(self.rem_date)
-        
-        add_btn = QPushButton("Add")
-        add_btn.clicked.connect(self.add_reminder)
-        rem_row.addWidget(add_btn)
-        rem_layout.addLayout(rem_row)
-        
-        help_label = QLabel("Nyx displays reminders in a speech bubble above its head. Click the bubble to dismiss it.")
-        help_label.setWordWrap(True)
-        help_label.setStyleSheet("color: #888;")
-        rem_layout.addWidget(help_label)
-        rem_group.setLayout(rem_layout)
-        gen_layout.addWidget(rem_group)
-        gen_layout.addStretch()
-        tab_general.setLayout(gen_layout)
-        
-        # Add Tabs
-        self.tabs.addTab(tab_wardrobe, "🎩 Wardrobe")
-        self.tabs.addTab(tab_appearance, "🎨 Appearance")
-        self.tabs.addTab(tab_general, "⏱️ Timers")
-        
-        root_layout.addWidget(self.tabs)
-        self.setLayout(root_layout)
+        self.rem_date.setDisplayFormat("dd MMM yyyy   HH:mm")
+        row.addWidget(self.rem_date, 1)
+        add = QPushButton("Add reminder")
+        add.setObjectName("primary")
+        add.clicked.connect(self.add_reminder)
+        row.addWidget(add)
+        reminders.addLayout(row)
+        timers.addStretch()
+        self.preview_timer = QTimer(self)
+        self.preview_timer.timeout.connect(self.refresh_scene)
+
+    def refresh_scene(self):
+        # Keep render timing, accessories and the preview in sync with the desktop.
+        pet = self.pet
+        sheet = pet.uses_sheet()
+        name = next((SPRITE_CHARACTERS[k] for k, a in pet.atlases.items()
+                     if a is pet.atlas), "Nyx") if sheet else "Nyx"
+        caption = "Sprite Sheet" if sheet else "Particle Generator"
+        self.scene.setPixmap(preview_scene(pet, self.scene.size(), name, caption))
 
     def showEvent(self, event):
         super().showEvent(event)
-        if hasattr(self, 'rem_date'):
-            self.rem_date.setDateTime(QDateTime.currentDateTime())
+        self.rem_date.setDateTime(QDateTime.currentDateTime().addSecs(300))
+        self.preview_timer.start(66)
+        self.refresh_scene()
+
+    def hideEvent(self, event):
+        self.preview_timer.stop()
+        super().hideEvent(event)
+
+    def on_scroll_changed(self, enabled):
+        self.pet.settings["react_to_scroll"] = enabled
+        self.pet.play = ParticlePlay()
+        self.pet.save_and_apply_settings()
+
 
     def set_accessory(self, acc_key):
         self.pet.settings["accessory"] = acc_key
@@ -595,40 +478,8 @@ class SettingsWindow(QWidget):
         self.pet.update()
 
     def update_wardrobe_buttons_ui(self):
-        current_acc = self.pet.settings.get("accessory", "none")
         for btn, key in self.acc_buttons:
-            if key == current_acc:
-                btn.setStyleSheet("""
-                    QPushButton {
-                        text-align: left;
-                        padding: 8px 12px;
-                        background-color: #3949ab;
-                        color: #ffffff;
-                        border: 2px solid #7986cb;
-                        border-radius: 6px;
-                        font-size: 11px;
-                        font-weight: bold;
-                    }
-                """)
-            else:
-                btn.setStyleSheet("""
-                    QPushButton {
-                        text-align: left;
-                        padding: 8px 12px;
-                        background-color: #2b2b36;
-                        color: #c0c0c0;
-                        border: 1px solid #444;
-                        border-radius: 6px;
-                        font-size: 11px;
-                    }
-                    QPushButton:hover {
-                        background-color: #383848;
-                        border: 1px solid #666;
-                        color: #ffffff;
-                    }
-                """)
-        acc_data = ACCESSORIES.get(current_acc, ACCESSORIES["none"])
-        self.wardrobe_status_label.setText(f"Equipped: {acc_data['icon']} {acc_data['name']}")
+            btn.setChecked(key == self.pet.settings.get("accessory", "none"))
 
     def set_size(self, factor):
         self.pet.settings["scale_factor"] = factor
@@ -638,36 +489,12 @@ class SettingsWindow(QWidget):
         self.pet.update()
 
     def update_size_buttons_ui(self):
-        curr_scale = round(float(self.pet.settings.get("scale_factor", 3.0)))
-        matched_name = "Medium"
         for btn, factor in self.size_buttons:
-            is_active = (round(factor) == curr_scale)
-            if is_active:
-                matched_name = btn.text()
-            border_col = "#5c6bc0" if is_active else "#444455"
-            border_width = "2px" if is_active else "1px"
-            bg_col = "#2a2d3d" if is_active else "#1e1e28"
-            btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {bg_col};
-                    color: {'#5c9aff' if is_active else '#FFFFFF'};
-                    border: {border_width} solid {border_col};
-                    border-radius: 5px;
-                    padding: 5px 2px;
-                    font-size: 11px;
-                    font-weight: {'bold' if is_active else 'normal'};
-                }}
-                QPushButton:hover {{
-                    background-color: #33364a;
-                    border: 1px solid #7986cb;
-                }}
-            """)
-        self.size_status_label.setText(f"Active Size: <b>{matched_name}</b>")
+            btn.setChecked(factor == round(self.pet.scale_factor))
 
     def update_render_controls(self):
         sheet = self.pet.uses_sheet()
-        self.coat_group.setTitle("Companion" if sheet else "Cat Coats && Skins")
-        self.coat_hint.setVisible(not sheet)
+        self.coat_group.setTitle("Companion" if sheet else "Cat coat")
         self.characters.setVisible(sheet)
         if sheet:
             image, data = self.pet.atlas
@@ -680,7 +507,6 @@ class SettingsWindow(QWidget):
             painter.end()
             self.pose_preview.setPixmap(strip)
         self.pose_preview.setVisible(sheet)
-        self.color_status_label.setVisible(not sheet)
         for btn, _, _ in self.preset_buttons:
             btn.setVisible(not sheet)
         if hasattr(self.pet, "coat_menu"):
@@ -722,32 +548,10 @@ class SettingsWindow(QWidget):
         self.pet.update()
 
     def update_preset_buttons_ui(self):
-        curr_preset = self.pet.settings.get("coat_preset", "black")
-        if curr_preset == "charcoal":
-            curr_preset = "slate"
-        matched_info = COAT_PRESETS.get(curr_preset, COAT_PRESETS["black"])
-        
-        for btn, key, hex_col in self.preset_buttons:
-            is_active = (key == curr_preset)
-            border_col = "#5c6bc0" if is_active else "#444455"
-            border_width = "2px" if is_active else "1px"
-            text_col = '#5c9aff' if is_active else ('#18181B' if key == 'calico' else '#FFFFFF')
-            btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {hex_col};
-                    color: {text_col};
-                    border: {border_width} solid {border_col};
-                    border-radius: 5px;
-                    padding: 6px 4px;
-                    font-size: 11px;
-                    font-weight: {'bold' if is_active else 'normal'};
-                }}
-                QPushButton:hover {{
-                    border: 2px solid #88AAFF;
-                }}
-            """)
-        self.color_status_label.setText(f"Active Coat: {matched_info['icon']} <b>{matched_info['name']}</b> ({matched_info['desc']})")
-        
+        preset = self.pet.settings.get("coat_preset", "black")
+        for btn, key, _ in self.preset_buttons:
+            btn.setChecked(key == ("slate" if preset == "charcoal" else preset))
+
     def on_stretch_changed(self, val):
         self.pet.settings["stretch_interval_min"] = val
         self.pet.save_and_apply_settings()
@@ -1261,20 +1065,26 @@ class PetWidget(QWidget):
         self.save_and_apply_settings()
 
     def can_play(self):
-        return (not self.uses_sheet() and self.settings.get("particle_play", True)
+        return ((self.uses_sheet() or self.settings.get("particle_play", True))
                 and self.state == "IDLE" and not self.mouse_press_pos
                 and self.get_current_animation_name() in ("IDLE", "VIBING", "WATCHING"))
 
     def on_wheel(self, delta):
-        if delta and not self.uses_sheet() and self.settings.get("particle_play", True):
+        if delta and self.settings.get("react_to_scroll", True) and (
+                self.uses_sheet() or self.settings.get("particle_play", True)):
             self.on_input_activity()
             if self.can_play():
+                self.sheet_action = self.sheet_idle_since = None
                 self.play.scroll(delta)
 
-    def update_particle_play(self):
+    def update_play(self):
         if not self.can_play():
             if self.play.previous or self.play.roll:
                 self.play = ParticlePlay()
+            return
+        if self.uses_sheet():
+            if self.play.roll:
+                self.play.advance_roll()
             return
         pos = self.mapFromGlobal(QCursor.pos())
         size = max(2, int(self.scale_factor))
@@ -1501,7 +1311,7 @@ class PetWidget(QWidget):
     def update_animation(self):
         self.tick_count += 1
         self.update_sheet_action()
-        self.update_particle_play()
+        self.update_play()
         
         if hasattr(self, 'hearts'):
             for h in self.hearts:
@@ -1697,7 +1507,7 @@ class PetWidget(QWidget):
 
     def update_sheet_action(self):
         # Idle flourishes never own the main state machine or block input.
-        if not self.uses_sheet() or self.get_current_animation_name() != "IDLE" or self.state != "IDLE":
+        if self.play.roll or not self.uses_sheet() or self.get_current_animation_name() != "IDLE" or self.state != "IDLE":
             self.sheet_action = self.sheet_idle_since = None
             return
         now = self.tick_count
@@ -1793,8 +1603,14 @@ class PetWidget(QWidget):
                                                      y + (head_y + top + data["gaze"][0].height() // 2) * ps // 2))
             delta = self.mapFromGlobal(QCursor.pos()) - center
             direction = self.gaze_direction(delta.x(), delta.y())
+        rolling = self.play.roll and self.can_play()
+        if rolling and top is not None:
+            direction = 7
         painter.drawPixmap(QRect(x, y, w * ps // 2, h * ps // 2),
                            self.sheet_frame(name, frame, direction))
+        if rolling:
+            self.play.draw_sheet_roll(painter, x + head_x * ps // 2, floor_y, ps,
+                                      data["image"].split(".")[0])
         # Existing hats are centered 13 grid units from the matrix origin.
         return x + (head_x - 26) * ps // 2, y + head_y * ps // 2
 
