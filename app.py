@@ -27,7 +27,7 @@ from particle_cat import ParticleCat
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
 SETTINGS_FILE = os.path.join(APP_DIR, "settings.json")
-SPRITE_CHARACTERS = {"nyx": "Nyx", "toothless": "Toothless"}
+SPRITE_CHARACTERS = {"nyx": "Nyx", "billy": "Billy", "toothless": "Toothless"}
 DEFAULT_SETTINGS = {
     "render_mode": "sheet",
     "particle_play": True,
@@ -1658,7 +1658,7 @@ class PetWidget(QWidget):
             if (w, h) != (80, 80) or data["anchor"] != [40, 76]:
                 return None
             tiles = []
-            eye_size = (28, 10) if character == "toothless" else (7, 7)
+            eye_size = {"toothless": (28, 10), "billy": (34, 9)}.get(character, (7, 7))
             for encoded in data["gaze"]:
                 tile = QPixmap()
                 if (not tile.loadFromData(base64.b64decode(encoded), "PNG")

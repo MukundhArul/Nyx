@@ -1,16 +1,16 @@
 # Nyx
 
-A pixel-art desktop companion for Windows. Choose Nyx the black cat or Toothless the dragon. They follow your cursor, react to typing and music, and keep you company during focus sessions.
+A pixel-art desktop companion for Windows. Choose Nyx the black cat, Billy the orange tabby, or Toothless the dragon. They follow your cursor, react to typing and music, and keep you company during focus sessions.
 
 [Quick start](#quick-start) · [Companions](#companions) · [Controls](#controls) · [Build from source](#build-from-source) · [Sprite sheets](#sprite-sheets)
 
 ## Quick start
 
-1. [Download Nyx.exe for Windows x64 (v1.5.0)](https://github.com/MukundhArul/Nyx/releases/download/v1.5.0/Nyx.exe) and run it, or [build from source](#build-from-source). The executable includes Python and both companions.
+1. [Download Nyx.exe for Windows x64 (v1.6.0)](https://github.com/MukundhArul/Nyx/releases/download/v1.6.0/Nyx.exe) and run it. All three companions are included. No Python installation is needed.
 2. Right-click the companion or its system tray icon and choose **Settings… → Appearance → Sprite Sheet**.
-3. Select **Nyx** or **Toothless** under **Companion**. The preview updates immediately. Try moving the pointer close, typing a few words, or dragging the character.
+3. Select **Nyx**, **Billy**, or **Toothless** under **Companion**. The preview updates immediately. Try moving the pointer close, typing a few words, or dragging the character.
 
-Nyx saves your choices in `settings.json` beside the executable or `app.py`. Nyx starts in Sprite Sheet mode by default. If your saved character is unavailable, the app selects Nyx.
+Nyx saves your choices in `settings.json` beside the executable or `app.py`. To upgrade, quit Nyx from the tray and replace the executable, keeping that file in place. A fresh Windows installation starts in Sprite Sheet mode.
 
 ## Companions
 
@@ -20,19 +20,25 @@ Nyx saves your choices in `settings.json` beside the executable or `app.py`. Nyx
 
 Move the pointer near the resting cat for a wave. Move away and wait six seconds before trying again. During longer idle periods, Nyx alternates between washing a paw and yawning.
 
+### Billy
+
+![Billy the orange tabby waving, typing, sleeping and wearing headphones](sprites/billy-preview.gif)
+
+New in v1.6.0, Billy has a keycap coat, orange stripes and dark sunglasses. Watch the reflections follow your cursor. He puts the shades away when he purrs, grooms, yawns or sleeps. Try typing while music plays to see him tap the keys in his violet headphones.
+
 ### Toothless
 
 ![Toothless typing, napping, opening his wings and reacting to music](sprites/toothless-preview.gif)
 
 Toothless shares Nyx’s 12 animation triggers. His ears flick, his wings unfold during stretches, and he flaps them when you pick him up. Try typing while music is playing to see the combined animation.
 
-## Wardrobe in v1.5.0
+## Wardrobe
 
 Right-click your companion and open **Wardrobe**. Pick the **Golden Crown** with a turquoise jewel, the violet **Wizard Hat** with a gold star, or the striped **Party Hat**. Choose **None** to take it off.
 
-![Golden crown, wizard hat and party hat on sprite Nyx, particle Nyx and Toothless](sprites/wardrobe.png)
+![Golden crown, wizard hat and party hat on Nyx, Billy, Toothless and the particle cat](sprites/wardrobe.png)
 
-The rows show Nyx in Sprite Sheet mode, Nyx in Particle Generator mode, and Toothless. Each hat follows the head as it moves. Hats hide during typing, music, and stretching, then return automatically.
+From top to bottom, the rows show Nyx, Billy, Toothless, and Nyx in Particle Generator mode. Each hat follows the head as it moves. Hats hide during typing, music, and stretching, then return automatically.
 
 ## Controls
 
@@ -77,13 +83,14 @@ python -m venv venv
 
 ### Package a Windows executable
 
-The following commands create `dist\Nyx_Companions.exe` with both companions. The PNG and JSON files are required at runtime. The preview GIFs and sprite generators are optional.
+The following commands create `dist\Nyx_Companions.exe` with all three companions. The PNG and JSON files are required at runtime. The preview GIFs and sprite generators are optional.
 
 ```powershell
 .\venv\Scripts\python.exe -m pip install pyinstaller
 .\venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name Nyx_Companions `
   --icon=cat.ico --add-data "cat.ico;." `
   --add-data "sprites/nyx.png;sprites" --add-data "sprites/nyx.json;sprites" `
+  --add-data "sprites/billy.png;sprites" --add-data "sprites/billy.json;sprites" `
   --add-data "sprites/toothless.png;sprites" --add-data "sprites/toothless.json;sprites" app.py
 ```
 
@@ -91,9 +98,10 @@ The following commands create `dist\Nyx_Companions.exe` with both companions. Th
 
 Each row holds one animation with 12 transparent **80 × 80** frames. Its JSON entry defines frame durations in milliseconds, head positions, and eye offsets. All characters share the same floor anchor. Nyx uses another available sheet if the selected sheet is unavailable, then falls back to Particle Generator if no valid sheets remain.
 
-| Character | Animations | Frames | Assets | Regenerate with Node.js 22.15+ |
+| Character | Animations | Frames | Assets | Regenerate |
 |---|---:|---:|---|---|
 | Nyx | 12 | 144 | [Sheet](sprites/nyx.png) · [Metadata](sprites/nyx.json) · [Poses](sprites/poses.png) | `node sprites/draw.cjs` |
+| Billy | 12 | 144 | [Sheet](sprites/billy.png) · [Metadata](sprites/billy.json) | `python sprites/billy.py` (requires Pillow) |
 | Toothless | 12 | 144 | [Sheet](sprites/toothless.png) · [Metadata](sprites/toothless.json) · [Poses](sprites/toothless-poses.png) | `node sprites/draw.cjs --toothless` |
 
 Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx and exports the sheets, metadata, poses, and previews. [toothless.cjs](sprites/toothless.cjs) defines the dragon’s poses and gaze. Rebuild the executable after changing bundled sprites.

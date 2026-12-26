@@ -15,6 +15,15 @@ def check():
     pet.logic_timer.stop()
     pet.monitor.wheel_activity.emit(-1)
     assert not pet.play.roll
+    pet.settings_window.character_buttons["billy"].click()
+    assert pet.atlas and app.load_settings()["sprite_character"] == "billy"
+    for name, animation in pet.atlas[1]["animations"].items():
+        for index, eye_row in enumerate(animation["eyes"]):
+            variants = set()
+            for direction in range(9):
+                frame = pet.sheet_frame(name, index, direction).toImage()
+                variants.add(frame.constBits().asstring(frame.sizeInBytes()))
+            assert len(variants) == (1 if eye_row is None else 9), (name, index)
     for character in (*app.SPRITE_CHARACTERS, "particles"):
         if character == "particles":
             pet.settings_window.generator_button.click()
