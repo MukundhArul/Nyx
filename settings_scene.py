@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, QRect
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPixmap
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=1)
 def landscape(w, h):
     rng = random.Random(41)
     canvas = QPixmap(w, h)

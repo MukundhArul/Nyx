@@ -1,0 +1,80 @@
+name: Windows
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-build.txt
+      - run: python -m pip check
+      - name: Test, package and launch standalone executable
+        run: python tools/verify.py --build
+      - name: Record validated binary digest
+        id: digest
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/Nyx.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Content -Raw dist/Nyx.exe.sha256).Trim() -cne "$hash  Nyx.exe") {
+            throw 'Checksum mismatch'
+          }
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Nyx-Windows-x64
+          if-no-files-found: error
+          path: |
+            dist/Nyx.exe
+            dist/Nyx.exe.sha256
+
+  draft:
+    needs: validate
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2022
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Nyx-Windows-x64
+          path: package
+      - name: Verify artifact and create an unpublished release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.validate.outputs.sha256 }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected vMAJOR.MINOR.PATCH' }
+          $hash = (Get-FileHash package/Nyx.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -cne $env:EXPECTED -or (Get-Content -Raw package/Nyx.exe.sha256).Trim() -cne "$hash  Nyx.exe") {
+            throw 'Downloaded artifact differs from validated build'
+          }
+          $commit = gh api "repos/$env:GITHUB_REPOSITORY/commits/$tag" --jq .sha
+          if ($LASTEXITCODE -ne 0 -or $commit -ne $env:GITHUB_SHA) { throw 'Tag moved or is missing' }
+          $existing = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check existing releases' }
+          if ($existing -contains $tag) { throw 'Release or draft already exists. Review it before retrying.' }
+          gh release create $tag package/Nyx.exe package/Nyx.exe.sha256 --repo $env:GITHUB_REPOSITORY --verify-tag --draft --generate-notes --title "Nyx $tag"

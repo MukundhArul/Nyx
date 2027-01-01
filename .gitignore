@@ -10,6 +10,14 @@ env/
 .vscode/
 *.log
 
+# Local preferences, portable mode and atomic save files
+/settings.json
+/settings.json.bak
+/settings.json.corrupt
+/settings.lock
+/nyx.portable
+/.nyx-*.tmp
+
 # PyInstaller build outputs
 build/
 dist/

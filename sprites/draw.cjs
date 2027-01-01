@@ -1,11 +1,9 @@
-// Nyx companions. Run with Node 22+ and optionally --toothless.
+// Draw Nyx with Node 22+.
 const fs=require('node:fs'),z=require('node:zlib')
 process.chdir(__dirname)
 // Ink, charcoal ramp, inner ears, jade eyes, accessories, preview background.
-const name=process.argv.includes('--toothless')?'toothless':'nyx'
-const companion=name==='toothless'?require('./toothless.cjs'):null
-const prefix=companion?name+'-':''
-const colors=(companion?.palette||'000000 08080c 0f0f14 19191f 24242e 31313c 454450 555360 '+
+const name='nyx'
+const colors=('000000 08080c 0f0f14 19191f 24242e 31313c 454450 555360 '+
  '42363d 634f51 896d6d 987c77 407050 79b879 b3e69c efffe4 '+
  '862d49 e15362 ff8c83 ffd18c 7edbd1 939bb9 c7d2e3 182231 e4e5ef').split(' ').map(s=>Buffer.from(s,'hex'))
 const size=80,count=12
@@ -14,12 +12,6 @@ const timing=[[440,260,240,260,260,220,90,110,80,240,280,400],160,80,360,120,240
  [140,120,110,100,110,160,230,150,120,110,150,190],
  [160,120,110,130,160,120,130,150,110,120,140,160],
  [90,80,80,100,100,110,100,110,90,90,90,100]]
-if(companion){
- timing[1]=120
- timing[4]=90
- timing[6]=70
- timing[7]=[110,80,70,70,90,120,150,120,90,70,70,80]
-}
 const heads=states.map(()=>[])
 const eyes=states.map(()=>[])
 // Nine matching pupil tiles, indexed top-left to bottom-right. Each eye
@@ -36,9 +28,8 @@ function gaze(direction,wide){
   return c
  }).join(''))
 }
-const looks=Array.from({length:18},(_,i)=>(companion?companion.gaze:gaze)(i%9,i>=9))
+const looks=Array.from({length:18},(_,i)=>gaze(i%9,i>=9))
 function draw(m,i){
- if(companion)return companion.draw(m,i,heads,eyes,looks)
  const p=Buffer.alloc(size*size)
  let ox=0,oy=0
  function bar(x,y,w,h,c){
@@ -271,7 +262,7 @@ function montage(grid,scale,bg=0){
 }
 png(name+'.png',...montage(rows,1))
 const poses=[rows.slice(0,3).map(r=>r[0]),rows.slice(3,6).map(r=>r[2]),rows.slice(6,9).map(r=>r[4]),rows.slice(9).map(r=>r[6])]
-png(prefix+'poses.png',...montage(poses,4,24))
+png('poses.png',...montage(poses,4,24))
 fs.writeFileSync(name+'.json',JSON.stringify({image:name+'.png',frameWidth:80,frameHeight:80,anchor:[40,76],gaze:looks.map(mask=>png(null,mask[0].length,mask.length,Buffer.from([...mask.join('')].map(v=>parseInt(v,16)))).toString('base64')),animations:Object.fromEntries(states.map((name,m)=>[name,{row:m,head:heads[m],eyes:eyes[m],loop:m<9,durationsMs:rows[m].map((_,i)=>timing[m][i]||timing[m])}]))},null,2))
 
 // Animated proof on a lavender background. GIF delay units are hundredths.
@@ -300,20 +291,20 @@ function compress(data){
  return [...packed,0]
 }
 
-const columns=companion?4:5
-let gif=[Buffer.from('GIF89a'),Buffer.from([...word(columns*160),...word(companion?480:160),244,0,0]),...colors,Buffer.alloc((32-colors.length)*3),Buffer.from('21ff0b4e45545343415045322e300301000000','hex')]
+const columns=5
+let gif=[Buffer.from('GIF89a'),Buffer.from([...word(columns*160),...word(160),244,0,0]),...colors,Buffer.alloc((32-colors.length)*3),Buffer.from('21ff0b4e45545343415045322e300301000000','hex')]
 // Show the same native-size eye tiles used by the live renderer.
 function sample(m,i,dir){
  const frame=Buffer.from(rows[m][i]),top=eyes[m][i]
  if(top!==null){
   const [x,y]=heads[m][i]
-  for(const d of (companion?[-11]:[-6,6]))looks[dir+(m===5?9:0)].forEach((row,j)=>{
+  for(const d of [-6,6])looks[dir+(m===5?9:0)].forEach((row,j)=>{
    for(let k=0;k<row.length;k++)if(row[k]!=='.')frame[(y+top+j)*size+x+d-3+k]=parseInt(row[k],16)
   })
  }
  return frame
 }
-const featured=companion?states.map((_,m)=>m):[0,9,10,11,4]
+const featured=[0,9,10,11,4]
 let indices=featured.map(()=>0),remaining=indices.slice()
 for(let ms=0;ms<5760;){
  const frames=featured.map((m,j)=>sample(m,indices[j],[4,5,2,1,0,3,6,7,8,4][Math.floor(ms/480)%10]))
@@ -325,4 +316,4 @@ for(let ms=0;ms<5760;){
  ms+=delay
  remaining.forEach((r,m)=>{if(!(remaining[m]-=delay))indices[m]=(indices[m]+1)%count})
 }
-fs.writeFileSync(prefix+'preview.gif',Buffer.concat([...gif,Buffer.from([59])]))
+fs.writeFileSync('preview.gif',Buffer.concat([...gif,Buffer.from([59])]))

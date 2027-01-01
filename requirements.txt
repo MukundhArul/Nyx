@@ -1,0 +1,7 @@
+PyQt6==6.11.0
+PyQt6-Qt6==6.11.1
+PyQt6-sip==13.11.1
+pynput==1.8.2
+six==1.17.0
+PyGetWindow==0.0.9
+PyRect==0.2.0

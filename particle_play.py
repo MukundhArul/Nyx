@@ -56,7 +56,6 @@ class ParticlePlay:
         fur, edge, pads = {
             "nyx": ("#31313c", "#090910", "#ffa6b2"),
             "billy": ("#f6b455", "#121119", "#d56125"),
-            "toothless": ("#373737", "#080809", "#999999"),
         }[character]
         painter.save()
         painter.setOpacity(amount)

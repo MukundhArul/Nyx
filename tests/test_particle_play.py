@@ -24,12 +24,6 @@ def check():
     assert not win.preview_timer.isActive()
     for key in app.SPRITE_CHARACTERS:
         win.character_buttons[key].click()
-        if key == "toothless":
-            # Intentional gestures and drifting particles are excluded.
-            for pose in ("IDLE", "WATCHING", "DRAGGED", "STRETCHING", "YAWN"):
-                for i in range(12):
-                    frame = pet.sheet_frame(pose, i, 4).toImage()
-                    assert frame == frame.mirrored(True, False), (pose, i)
         pet.monitor.wheel_activity.emit(-2)
         for _ in range(12):
             pet.update_animation()

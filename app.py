@@ -5,33 +5,44 @@ import os
 import json
 import math
 import random
+from pathlib import Path
+from functools import lru_cache
+from settings_store import SettingsStore, settings_path, recover_session
+from PyQt6.QtCore import QLockFile, QSignalBlocker
+from PyQt6.QtGui import QShortcut
+from PyQt6.QtWidgets import QMessageBox
 from datetime import datetime
 import ctypes
 from ctypes import wintypes
 # pyrefly: ignore [missing-import]
 from PyQt6.QtWidgets import (QApplication, QWidget, QMenu, QInputDialog, QSystemTrayIcon,
                              QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QCheckBox, 
-                             QLineEdit, QPushButton, QDateTimeEdit, QSpinBox, QGroupBox,
+                             QPushButton, QSpinBox, QGroupBox,
                              QTabWidget, QSizePolicy)
 # pyrefly: ignore [missing-import]
-from PyQt6.QtGui import (QPainter, QCursor, QColor, QAction, QFont, QPixmap,
+from PyQt6.QtGui import (QPainter, QCursor, QColor, QFont, QPixmap,
                          QIcon, QPolygonF, QRadialGradient)
 # pyrefly: ignore [missing-import]
-from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QTimer, pyqtSignal, QThread, QDateTime
+from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QTimer, pyqtSignal, QThread
 from pynput import mouse, keyboard
 # pyrefly: ignore [missing-import]
 import pygetwindow as gw
 from particle_play import ParticlePlay
 from particle_cat import ParticleCat
 from settings_scene import preview_scene
+from reminders import ReminderManager
+import placement
+from fullscreen import FullscreenDetector
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
-SETTINGS_FILE = os.path.join(APP_DIR, "settings.json")
-SPRITE_CHARACTERS = {"nyx": "Nyx", "billy": "Billy", "toothless": "Toothless"}
+PROFILE = settings_path(APP_DIR, os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+SETTINGS_FILE = str(PROFILE)
+SPRITE_CHARACTERS = {"nyx": "Nyx", "billy": "Billy"}
 DEFAULT_SETTINGS = {
     "render_mode": "sheet",
     "particle_play": True,
+    "mute_alerts": False,
     "sprite_character": "nyx",
     "scale_factor": 3.0,
     "react_to_typing": True,
@@ -43,6 +54,7 @@ DEFAULT_SETTINGS = {
     "pomo_break_min": 5,
     "reminders": [],
     "always_on_top": True,
+    "hide_fullscreen": True,
     "matrix_r": 24,
     "matrix_g": 24,
     "matrix_b": 27,
@@ -200,24 +212,30 @@ SHEET_GRIDS = {
 }
 
 
+def profile_store():
+    legacy = Path(APP_DIR) / "settings.json" if Path(SETTINGS_FILE) == PROFILE else None
+    return SettingsStore(SETTINGS_FILE, DEFAULT_SETTINGS, {
+        "sprite_character": SPRITE_CHARACTERS,
+        "render_mode": ("sheet", "particles"),
+        "accessory": ACCESSORIES,
+        "coat_preset": COAT_PRESETS,
+    }, legacy)
+
+
 def load_settings():
-    if os.path.exists(SETTINGS_FILE):
-        try:
-            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-                s = json.load(f)
-                for k, v in DEFAULT_SETTINGS.items():
-                    if k not in s:
-                        s[k] = v
-                if not isinstance(s["sprite_character"], str) or s["sprite_character"] not in SPRITE_CHARACTERS:
-                    s["sprite_character"] = DEFAULT_SETTINGS["sprite_character"]
-                return s
-        except Exception:
-            pass
-    return DEFAULT_SETTINGS.copy()
+    return profile_store().load()
 
 def save_settings(settings):
-    with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
-        json.dump(settings, f, indent=4)
+    return profile_store().save(settings)
+
+@lru_cache(maxsize=1)
+def decode_sheet(encoded):
+    # Keep only the active sheet expanded. Loading from bytes also avoids Qt's
+    # implicit file pixmap cache retaining a second copy after a character swap.
+    image = QPixmap()
+    image.loadFromData(encoded, "PNG")
+    return image
+
 
 class SettingsWindow(QWidget):
     def __init__(self, pet_widget):
@@ -233,8 +251,9 @@ class SettingsWindow(QWidget):
             QLabel#title { font-size:24px; font-weight:700; }
             QLabel#hint { color:#acaec6; }
             QTabWidget::pane { border:0; }
-            QTabBar::tab { padding:10px 18px; color:#acaec6; border-bottom:2px solid #303045; font-weight:600; }
+            QTabBar::tab { padding:10px 10px; color:#acaec6; border-bottom:2px solid #303045; font-weight:600; }
             QTabBar::tab:selected { color:#c5b3ff; border-color:#b29aff; }
+            QTabBar::tab:selected:focus { background:#44405a; border-color:#9fffea; }
             QTabBar::tab:hover { color:white; }
             QGroupBox { border:1px solid #343449; border-radius:13px; background:#202031;
                         padding:27px 6px 4px; font-weight:600; }
@@ -245,12 +264,15 @@ class SettingsWindow(QWidget):
             QPushButton { font-weight:600; }
             QPushButton:hover { background:#3a3855; border-color:#9381d0; }
             QPushButton:checked { background:#453866; border-color:#ba9aff; color:#f7efff; }
-            QPushButton:focus, QLineEdit:focus, QDateTimeEdit:focus, QSpinBox:focus { border-color:#85dfd2; }
+            QPushButton:focus, QLineEdit:focus, QDateTimeEdit:focus, QSpinBox:focus { border:2px solid #9fffea; padding:6px 9px; }
             QPushButton#primary {background:#b9a1ff; color:#211c3b;}
-            QCheckBox {spacing:8px; padding:3px 0;}
-            QCheckBox::indicator {width:14px; height:14px; border:2px solid #676780; border-radius:8px; }
+            QPushButton#primary:focus {border:2px solid white; background:#544480; color:white;}
+            QCheckBox {spacing:8px; padding:3px; border:2px solid transparent; border-radius:5px;}
+            QCheckBox::indicator {width:14px; height:14px; border:2px solid #676780; border-radius:4px; }
             QCheckBox::indicator:checked {background:#92e7cb; border:3px solid #386459; width:12px; height:12px;}
-            QCheckBox:focus { color:#92e7cb; }
+            QCheckBox:focus { border-color:#9fffea; }
+            QCheckBox::indicator:disabled {border-color:#56566d;}
+            QCheckBox::indicator:checked:disabled {background:#9898aa;}
             QWidget:disabled {color:#8888a2;}
         """)
         root = QHBoxLayout(self)
@@ -268,9 +290,10 @@ class SettingsWindow(QWidget):
         title.setObjectName("title")
         heading.addWidget(title)
         heading.addStretch()
-        saved = QLabel("Changes save automatically")
-        saved.setObjectName("hint")
-        heading.addWidget(saved)
+        self.storage = QPushButton()
+        self.storage.clicked.connect(self.storage_action)
+        self.update_storage_status()
+        heading.addWidget(self.storage)
         right.addLayout(heading)
         self.tabs = QTabWidget()
         right.addWidget(self.tabs)
@@ -298,7 +321,28 @@ class SettingsWindow(QWidget):
         wardrobe = page("Wardrobe")
         appearance = page("Appearance")
         timers = page("Timers")
+        desktop = page("Desktop")
+        reminder_page = page("Reminders")
         self.tabs.setCurrentIndex(1)
+        for index in range(self.tabs.count()):
+            shortcut = f"Ctrl+{index + 1}"
+            self.tabs.setTabToolTip(index, shortcut)
+            QShortcut(shortcut, self, activated=lambda i=index: self.open_tab(i))
+        QShortcut("Escape", self, activated=self.hide)
+
+        def hint(layout, text):
+            label = QLabel(text)
+            label.setObjectName("hint")
+            label.setWordWrap(True)
+            layout.addWidget(label)
+            return label
+
+        def command(layout, title, callback):
+            button = QPushButton(title)
+            button.clicked.connect(callback)
+            layout.addWidget(button)
+            return button
+
         self.acc_buttons = []
         hats = group(wardrobe, "Headwear")
         for key, info in ACCESSORIES.items():
@@ -341,6 +385,9 @@ class SettingsWindow(QWidget):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             choices.addWidget(button)
         self.sheet_button.setEnabled(self.pet.atlas is not None)
+        if self.pet.atlas is None:
+            self.sheet_button.setAccessibleDescription("No sprite sheets could be loaded.")
+            hint(modes, "Sprite sheets unavailable. Check the sprites folder.")
         self.sheet_button.setChecked(self.pet.uses_sheet())
         self.generator_button.setChecked(not self.pet.uses_sheet())
 
@@ -356,6 +403,9 @@ class SettingsWindow(QWidget):
             btn.setAutoExclusive(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setEnabled(self.pet.atlases[key] is not None)
+            if not btn.isEnabled():
+                btn.setText(name + " (missing)")
+                btn.setAccessibleDescription("This companion's sprite sheet could not be loaded.")
             btn.setChecked(self.pet.atlas is not None and self.pet.atlas is self.pet.atlases[key])
             btn.clicked.connect(lambda checked, k=key: self.set_character(k))
             buttons.addWidget(btn)
@@ -375,7 +425,7 @@ class SettingsWindow(QWidget):
             grid.addWidget(btn, i//4, i%4)
             self.preset_buttons.append((btn, key, info["hex"]))
         self.update_preset_buttons_ui()
-        self.update_render_controls()
+        self.pose_preview.setAccessibleName("Idle, purring, typing, sleeping and music poses")
         self.sheet_button.toggled.connect(self.set_render_mode)
         sizes = group(appearance, "Desktop size")
         row = QHBoxLayout()
@@ -398,13 +448,51 @@ class SettingsWindow(QWidget):
         self.scroll_cb.setChecked(self.pet.settings.get("react_to_scroll", True))
         self.scroll_cb.toggled.connect(self.on_scroll_changed)
         row.addWidget(self.scroll_cb)
+        self.play_cb = QCheckBox("Particle play")
+        self.play_cb.toggled.connect(self.pet.toggle_particle_play)
+        reactions.addWidget(self.play_cb)
+        self.play_hint = hint(reactions, "")
         appearance.addStretch()
+
+        visibility = group(desktop, "Window")
+        self.pin_cb = QCheckBox("Always on top")
+        self.pin_cb.toggled.connect(self.pet.toggle_pin)
+        visibility.addWidget(self.pin_cb)
+        self.fullscreen_cb = QCheckBox("Hide in fullscreen")
+        self.fullscreen_cb.setChecked(self.pet.settings["hide_fullscreen"])
+        self.fullscreen_cb.setToolTip("Hide only when a fullscreen app is on the companion’s display.")
+        self.fullscreen_cb.toggled.connect(self.pet.set_auto_hide)
+        visibility.addWidget(self.fullscreen_cb)
+        self.quiet_cb = QCheckBox("Distraction-free mode")
+        self.quiet_cb.setToolTip("Hide until turned off or Nyx quits. Timers continue silently.")
+        self.quiet_cb.toggled.connect(self.pet.set_quiet)
+        visibility.addWidget(self.quiet_cb)
+        hint(visibility, "Fullscreen hides Nyx on that display. Distraction-free mode hides Nyx until you turn it off or quit. Timers continue silently.")
+        self.bring_button = command(visibility, "Bring to main screen", self.pet.bring_back)
+        self.bring_button.setAccessibleDescription("Also exits distraction-free mode.")
+
+        alerts = group(desktop, "Alerts and messages")
+        self.mute_cb = QCheckBox("Mute timer and reminder sounds")
+        self.mute_cb.toggled.connect(self.set_mute)
+        alerts.addWidget(self.mute_cb)
+        self.note_label = QLabel()
+        self.note_label.setTextFormat(Qt.TextFormat.PlainText)
+        alerts.addWidget(self.note_label)
+        actions = QHBoxLayout()
+        alerts.addLayout(actions)
+        self.note_button = command(actions, "Pin message...", self.pet.prompt_pinned_message)
+        self.clear_button = command(actions, "Clear message", self.pet.clear_pinned_message)
+        hint(desktop, "Use Ctrl+1 through Ctrl+5 to switch tabs. Tab and Shift+Tab move between controls. Use arrow keys for renderers and companions, Space to select and Esc to close Settings.")
+        desktop.addStretch()
 
         def interval(layout, label, key, handler):
             line = QHBoxLayout()
-            line.addWidget(QLabel(label))
+            caption = QLabel(label)
+            line.addWidget(caption)
             line.addStretch()
             spin = QSpinBox()
+            caption.setBuddy(spin)
+            spin.setAccessibleName(label + " in minutes")
             spin.setRange(0 if "interval" in key else 1, 999)
             spin.setSuffix(" min")
             spin.setSpecialValueText("Off" if spin.minimum() == 0 else "")
@@ -416,7 +504,7 @@ class SettingsWindow(QWidget):
 
         breaks = group(timers, "Wellbeing")
         self.stretch_spin = interval(breaks, "Stretch break", "stretch_interval_min", self.on_stretch_changed)
-        test = QPushButton("Try stretch")
+        self.stretch_button = test = QPushButton("Try stretch")
         test.clicked.connect(self.pet.trigger_stretch)
         breaks.itemAt(0).layout().insertWidget(1, test)
         self.water_spin = interval(breaks, "Drink water", "water_interval_min", self.on_water_changed)
@@ -427,40 +515,129 @@ class SettingsWindow(QWidget):
         focus.addWidget(self.pomo_cb)
         self.pomo_f_spin = interval(focus, "Focus", "pomo_focus_min", self.on_pomo_f_changed)
         self.pomo_b_spin = interval(focus, "Break", "pomo_break_min", self.on_pomo_b_changed)
-        reminders = group(timers, "Schedule a reminder")
-        self.rem_input = QLineEdit()
-        self.rem_input.setPlaceholderText("What should I remind you about?")
-        reminders.addWidget(self.rem_input)
-        row = QHBoxLayout()
-        self.rem_date = QDateTimeEdit(QDateTime.currentDateTime())
-        self.rem_date.setDisplayFormat("dd MMM yyyy   HH:mm")
-        row.addWidget(self.rem_date, 1)
-        add = QPushButton("Add reminder")
-        add.setObjectName("primary")
-        add.clicked.connect(self.add_reminder)
-        row.addWidget(add)
-        reminders.addLayout(row)
+        controls = QHBoxLayout()
+        focus.addLayout(controls)
+        self.start_button = command(controls, "Start focus", self.pet.toggle_alarm)
+        self.task_button = command(controls, "Start with task...", self.pet.set_pomodoro_task)
+        self.focus_hint = hint(focus, "Enable focus sessions to start the timer.")
+        self.reminders = ReminderManager(self.pet)
+        reminder_page.addWidget(self.reminders)
+        self.reminder_tab = self.tabs.indexOf(reminder_page.parentWidget())
+        self.manage_button = command(timers, "Manage reminders...", self.open_reminders)
         timers.addStretch()
         self.preview_timer = QTimer(self)
         self.preview_timer.timeout.connect(self.refresh_scene)
+        self.preview_key = None
+        self.update_render_controls()
+        self.sync_controls()
+
+    def open_tab(self, index):
+        self.tabs.setCurrentIndex(index)
+        self.tabs.tabBar().setFocus(Qt.FocusReason.ShortcutFocusReason)
+
+    def open_reminders(self):
+        self.open_settings()
+        self.open_tab(self.reminder_tab)
+        self.reminders.message.setFocus()
+
+    def open_settings(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        self.open_tab(self.tabs.currentIndex())
+
+    def set_mute(self, enabled):
+        self.pet.settings["mute_alerts"] = enabled
+        self.pet.save_and_apply_settings()
+
+    def sync_controls(self):
+        pet = self.pet
+        settings = pet.settings
+        sheet = pet.uses_sheet()
+        enabled = settings["pomodoro_enabled"]
+        for control, value in (
+            (self.pin_cb, settings["always_on_top"]),
+            (self.fullscreen_cb, settings["hide_fullscreen"]),
+            (self.play_cb, settings["particle_play"]),
+            (self.mute_cb, settings["mute_alerts"]),
+            (self.pomo_cb, enabled),
+            (self.quiet_cb, pet.quiet),
+        ):
+            with QSignalBlocker(control):
+                control.setChecked(value)
+        self.play_cb.setEnabled(not sheet)
+        self.play_cb.setVisible(not sheet)
+        self.play_hint.setVisible(not sheet)
+        self.play_hint.setText("Particle play allows head rubs and scroll reactions."
+                               if settings["particle_play"] else "Turn on Particle play to use paper roll on scroll.")
+        self.scroll_cb.setEnabled(sheet or settings["particle_play"])
+        self.scroll_cb.setAccessibleDescription("" if self.scroll_cb.isEnabled() else self.play_hint.text())
+        self.start_button.setText("Stop session" if pet.pomo_active else "Start focus")
+        self.task_button.setText("Restart with task..." if pet.pomo_active else "Start with task...")
+        self.focus_hint.setVisible(not enabled)
+        for button in (self.start_button, self.task_button):
+            button.setEnabled(enabled)
+            button.setAccessibleDescription("" if enabled else self.focus_hint.text())
+        note = pet.pinned_message
+        self.note_label.setText(self.fontMetrics().elidedText(note or "No pinned message", Qt.TextElideMode.ElideRight, 370))
+        self.note_label.setAccessibleName(note or "No pinned message")
+        self.note_label.setToolTip(note)
+        self.note_button.setText("Edit message..." if note else "Pin message...")
+        self.clear_button.setEnabled(bool(note))
+        pet.sync_tray()
+
+
+    def update_storage_status(self):
+        store = self.pet.store
+        if store.error:
+            label = "Read-only · Details" if store.read_only else "Not saved · Retry"
+        else:
+            label = store.notice or "Open settings folder"
+        self.storage.setText(label)
+        self.storage.setToolTip(f"{store.error or 'Changes save automatically'}\n{store.path}")
+
+    def storage_action(self):
+        store = self.pet.store
+        if store.error and not store.read_only and self.pet.save_and_apply_settings():
+            return
+        if store.error:
+            QMessageBox.warning(self, "Nyx settings",
+                f"Changes are only available for this session.\n\n{store.error}\n\n"
+                f"Check available space and write access to {store.path.parent}. "
+                "If the profile is read-only, restart Nyx after fixing the problem.")
+        elif store.path.parent.is_dir():
+            store.notice = ""
+            self.update_storage_status()
+            try:
+                os.startfile(store.path.parent)
+            except OSError as exc:
+                QMessageBox.warning(self, "Cannot open settings folder", str(exc))
 
     def refresh_scene(self):
         # Keep render timing, accessories and the preview in sync with the desktop.
         pet = self.pet
+        if self.isMinimized():
+            return
+        size = self.scene.size()
+        if self.preview_key == (pet.paint_serial, size):
+            return
         sheet = pet.uses_sheet()
         name = next((SPRITE_CHARACTERS[k] for k, a in pet.atlases.items()
                      if a is pet.atlas), "Nyx") if sheet else "Nyx"
         caption = "Sprite Sheet" if sheet else "Particle Generator"
-        self.scene.setPixmap(preview_scene(pet, self.scene.size(), name, caption))
+        self.scene.setAccessibleName(f"{name} preview, {caption}")
+        self.scene.setPixmap(preview_scene(pet, size, name, caption))
+        self.preview_key = pet.paint_serial, size
 
     def showEvent(self, event):
         super().showEvent(event)
-        self.rem_date.setDateTime(QDateTime.currentDateTime().addSecs(300))
+        self.preview_key = None
         self.preview_timer.start(66)
         self.refresh_scene()
 
     def hideEvent(self, event):
         self.preview_timer.stop()
+        self.scene.clear()
         super().hideEvent(event)
 
     def on_scroll_changed(self, enabled):
@@ -471,10 +648,8 @@ class SettingsWindow(QWidget):
 
     def set_accessory(self, acc_key):
         self.pet.settings["accessory"] = acc_key
-        save_settings(self.pet.settings)
         self.update_wardrobe_buttons_ui()
-        if hasattr(self.pet, 'update_tray_wardrobe_checks'):
-            self.pet.update_tray_wardrobe_checks()
+        self.pet.save_and_apply_settings()
         self.pet.update()
 
     def update_wardrobe_buttons_ui(self):
@@ -484,8 +659,9 @@ class SettingsWindow(QWidget):
     def set_size(self, factor):
         self.pet.settings["scale_factor"] = factor
         self.pet.scale_factor = factor
-        self.pet.save_and_apply_settings()
+        self.pet.restore_position()
         self.update_size_buttons_ui()
+        self.pet.save_and_apply_settings()
         self.pet.update()
 
     def update_size_buttons_ui(self):
@@ -497,7 +673,8 @@ class SettingsWindow(QWidget):
         self.coat_group.setTitle("Companion" if sheet else "Cat coat")
         self.characters.setVisible(sheet)
         if sheet:
-            image, data = self.pet.atlas
+            encoded, data = self.pet.atlas
+            image = decode_sheet(encoded)
             strip = QPixmap(350, 70)
             strip.fill(Qt.GlobalColor.transparent)
             painter = QPainter(strip)
@@ -509,11 +686,9 @@ class SettingsWindow(QWidget):
         self.pose_preview.setVisible(sheet)
         for btn, _, _ in self.preset_buttons:
             btn.setVisible(not sheet)
-        if hasattr(self.pet, "coat_menu"):
-            self.pet.coat_menu.setEnabled(not sheet)
-            self.pet.play_action.setEnabled(not sheet)
 
     def set_character(self, key):
+        self.character_buttons[key].setChecked(True)
         self.pet.atlas = self.pet.atlases[key]
         self.pet.settings["sprite_character"] = key
         self.pet.sheet_cache.clear()
@@ -521,8 +696,13 @@ class SettingsWindow(QWidget):
         self.set_render_mode(True)
 
     def set_render_mode(self, sheet):
+        with QSignalBlocker(self.sheet_button):
+            (self.sheet_button if sheet else self.generator_button).setChecked(True)
         self.pet.play = ParticlePlay()
         self.pet.cat = ParticleCat()
+        self.pet.hearts.clear()
+        self.pet.music_notes.clear()
+        self.pet.sleeping_zzzs.clear()
         self.pet.settings["render_mode"] = "sheet" if sheet else "particles"
         self.pet.sprite_state = None
         self.update_render_controls()
@@ -543,8 +723,6 @@ class SettingsWindow(QWidget):
             self.pet.settings["matrix_nose_" + channel] = preset["nose_" + channel]
         self.update_preset_buttons_ui()
         self.pet.save_and_apply_settings()
-        if hasattr(self.pet, 'update_tray_coat_checks'):
-            self.pet.update_tray_coat_checks()
         self.pet.update()
 
     def update_preset_buttons_ui(self):
@@ -577,22 +755,6 @@ class SettingsWindow(QWidget):
     def on_pomo_b_changed(self, val):
         self.pet.settings["pomo_break_min"] = val
         self.pet.save_and_apply_settings()
-
-    def add_reminder(self):
-        msg = self.rem_input.text().strip()
-        if not msg:
-            return
-        dt = self.rem_date.dateTime().toPyDateTime()
-        
-        if "reminders" not in self.pet.settings:
-            self.pet.settings["reminders"] = []
-            
-        self.pet.settings["reminders"].append({
-            "time": dt.isoformat(),
-            "message": msg
-        })
-        self.pet.save_and_apply_settings()
-        self.rem_input.clear()
 
 
 class MonitorThread(QThread):
@@ -738,12 +900,15 @@ class MonitorThread(QThread):
 
 
 class PetWidget(QWidget):
-    def __init__(self):
+    def __init__(self, *, monitor_input=True):
         super().__init__()
         
-        self.settings = load_settings()
-        self.atlases = {key: self.load_atlas(key) for key in SPRITE_CHARACTERS}
+        self.store = profile_store()
+        self.settings = self.store.load()
         selected = self.settings.get("sprite_character")
+        # Validate the selected sheet last so its pixels remain in the cache.
+        order = sorted(SPRITE_CHARACTERS, key=lambda key: key == selected)
+        self.atlases = {key: self.load_atlas(key) for key in order}
         self.atlas = self.atlases.get(selected) if isinstance(selected, str) else None
         if self.atlas is None:
             self.atlas = next((atlas for atlas in self.atlases.values() if atlas), None)
@@ -782,6 +947,9 @@ class PetWidget(QWidget):
         self._press_active = False
         self.mouse_press_pos = None
         self.tick_count = 0
+        self.paint_serial = 0
+        self.last_pose = None
+        self.last_cursor = None
         self.sprite_paw = 0
         
         self.active_app_state = ""
@@ -795,7 +963,9 @@ class PetWidget(QWidget):
         
         self.bubble_interactive_rect = QRect()
         self.track_bubble_message = None
-        self._track_bubble_timer = None
+        self._track_bubble_timer = QTimer(self)
+        self._track_bubble_timer.setSingleShot(True)
+        self._track_bubble_timer.timeout.connect(self.clear_track_bubble)
         self._purr_timer = QTimer(self)
         self._purr_timer.setSingleShot(True)
         self._purr_timer.timeout.connect(self.reset_to_idle)
@@ -813,19 +983,35 @@ class PetWidget(QWidget):
         
         # Phase 5 Sprite states
         self.scale_factor = self.settings["scale_factor"]
+        self.detector = FullscreenDetector()
+        self.quiet = self.fullscreen = self.suppressed = False
+        self.clear_samples = 0
+        self.pending = self.settings.setdefault("pending_alerts", [])
+        if "_session" in self.settings:
+            self.pinned_message, self.current_task, self.pomo_mode, self.pomo_seconds = (
+                recover_session(self.settings, time.time()))
+            self.pomo_active = self.pomo_seconds > 0
+            self.store.notice = "Recovered previous session"
+            self.save_and_apply_settings()
         
         self.settings_window = SettingsWindow(self)
         self.initUI()
         
-        # Animation loop (50 FPS for fluid physics)
+        # Fixed-step simulation with adaptive presentation.
         self.anim_timer = QTimer(self)
-        self.anim_timer.timeout.connect(self.update_animation)
+        self.anim_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.anim_timer.timeout.connect(self.animate)
+        self.last_step_ns = time.monotonic_ns()
         self.anim_timer.start(20)
         
         # One second logic timer
         self.logic_timer = QTimer(self)
         self.logic_timer.timeout.connect(self.update_logic)
         self.logic_timer.start(1000)
+
+        self.visibility_timer = QTimer(self)
+        self.visibility_timer.timeout.connect(self.check_fullscreen)
+        self.visibility_timer.start(350)
         
         # Start monitoring thread
         self.monitor = MonitorThread()
@@ -835,10 +1021,13 @@ class PetWidget(QWidget):
         self.monitor.active_window.connect(self.on_active_window)
         self.monitor.spotify_status.connect(self.on_spotify_status)
         self.monitor.track_changed.connect(self.on_track_changed)
-        self.monitor.start()
+        if monitor_input:
+            self.monitor.start()
 
     def cleanup(self):
-        for t_attr in ('anim_timer', 'logic_timer', '_purr_timer', '_track_bubble_timer'):
+        if self.settings.pop("_session", None) is not None or self.store.error:
+            self.store.save(self.settings)
+        for t_attr in ('anim_timer', 'logic_timer', '_purr_timer', '_track_bubble_timer', 'display_timer', 'visibility_timer'):
             t = getattr(self, t_attr, None)
             if t:
                 t.stop()
@@ -846,15 +1035,126 @@ class PetWidget(QWidget):
             self.monitor.stop()
 
     def save_and_apply_settings(self):
-        save_settings(self.settings)
+        session = {}
+        if self.pinned_message:
+            session["note"] = self.pinned_message
+        if self.pomo_active:
+            session.update(task=self.current_task, mode=self.pomo_mode,
+                           end=time.time() + self.pomo_seconds)
+        if session:
+            self.settings["_session"] = session
+        else:
+            self.settings.pop("_session", None)
+        failed = bool(self.store.error)
+        saved = self.store.save(self.settings)
+        if hasattr(self, "settings_window"):
+            self.settings_window.sync_controls()
+            self.settings_window.preview_key = None
+            self.settings_window.update_storage_status()
+            if not saved and not failed and not self.suppressed:
+                self._show_temp_bubble("Changes not saved. Open Settings to retry.", 6000)
+        return saved
 
     def initUI(self):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.resize(500, 440)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clearMask()
         self.apply_window_flags()
         self.setupTray()
+        self.display_timer = QTimer(self)
+        self.display_timer.setSingleShot(True)
+        self.display_timer.setInterval(250)
+        self.display_timer.timeout.connect(self.restore_position)
+        for screen in QApplication.screens():
+            self.watch_screen(screen)
+        app = QApplication.instance()
+        app.screenAdded.connect(self.watch_screen)
+        app.screenRemoved.connect(self.schedule_restore)
+        app.primaryScreenChanged.connect(self.schedule_restore)
+        self.display_timer.stop()
+        self.restore_position()
+
+    def watch_screen(self, screen):
+        screen.availableGeometryChanged.connect(self.schedule_restore)
+        screen.geometryChanged.connect(self.schedule_restore)
+        self.schedule_restore()
+
+    def schedule_restore(self, *_):
+        self.display_timer.start()
+
+    def pet_center(self):
+        return QPoint(self.width() // 2, self.height() // 2)
+
+    def restore_position(self):
+        primary = QApplication.primaryScreen()
+        if primary is not None and not self.is_dragging:
+            point = placement.restore(self.settings.get("position"), QApplication.screens(),
+                                      primary, self.scale_factor)
+            self.move(point - self.pet_center())
+
+    def settle_position(self, point):
+        screen = QApplication.screenAt(point) or QApplication.primaryScreen()
+        if screen is None:
+            return
+        point = placement.constrain(point, screen.availableGeometry(), self.scale_factor)
+        self.move(point - self.pet_center())
+        self.settings["position"] = placement.remember(point, screen, self.scale_factor)
+        self.save_and_apply_settings()
+
+    def bring_back(self):
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            self.set_quiet(False)
+            self.settle_position(screen.availableGeometry().center())
+            self.check_fullscreen()
+            if not self.suppressed:
+                self.showNormal()
+                self.raise_()
+
+    def set_auto_hide(self, enabled):
+        self.settings["hide_fullscreen"] = enabled
+        self.check_fullscreen()
+        self.save_and_apply_settings()
+
+    def set_quiet(self, enabled):
+        self.quiet = enabled
+        self.settings_window.sync_controls()
+        self.check_fullscreen()
+
+    def check_fullscreen(self):
+        if self.is_dragging:
+            return
+        screen = QApplication.screenAt(self.pos() + self.pet_center())
+        auto = self.settings["hide_fullscreen"]
+        detected = auto and screen is not None and self.detector.on_screen(screen.geometry().getCoords()[:2])
+        # Hide immediately. Require two clear polls before returning after overlays.
+        self.clear_samples = 0 if detected else self.clear_samples + 1
+        self.fullscreen = detected or (auto and self.fullscreen and self.clear_samples < 2)
+        hidden = self.quiet or self.fullscreen
+        if hasattr(self, "tray_icon"):
+            status = "Distraction-free" if self.quiet else "Fullscreen" if hidden else ""
+            self.tray_icon.setToolTip(f"Nyx · {status}" if status else "Nyx")
+        if hidden == self.suppressed:
+            return
+        self.suppressed = hidden
+        if hidden:
+            self.hide()
+            self.anim_timer.stop()
+            self.clear_track_bubble()
+            self.is_typing = False
+            self.typing_timer = 0
+            self.play = ParticlePlay()
+        else:
+            self.show()
+            self.last_step_ns = time.monotonic_ns()
+            self.anim_timer.start(20)
+            self.update()
+
+    def tray_activated(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            self.bring_back()
 
     def setupTray(self):
         self.tray_icon = QSystemTrayIcon(QApplication.instance())
@@ -869,33 +1169,24 @@ class PetWidget(QWidget):
             icon = self.style().standardIcon(self.style().StandardPixmap.SP_ComputerIcon)
             self.tray_icon.setIcon(icon)
         
-        # Actions
-        show_action = QAction("Show", self)
-        stretch_action = QAction("Stretch Nyx 🐾", self)
-        set_task_action = QAction("Set Pomodoro Task...", self)
-        toggle_alarm_action = QAction("Toggle Pomodoro", self)
-        set_pin_action = QAction("Set Pinned Message...", self)
-        clear_pin_action = QAction("Clear Pinned Message", self)
-        
-        pin_window_action = QAction("Always on Top", self, checkable=True)
-        pin_window_action.setChecked(self.settings.get("always_on_top", True))
-        
-        settings_action = QAction("Settings...", self)
-        quit_action = QAction("Exit Nyx", self)
-        
-        show_action.triggered.connect(self.show)
-        stretch_action.triggered.connect(self.trigger_stretch)
-        set_task_action.triggered.connect(self.set_pomodoro_task)
-        set_pin_action.triggered.connect(self.prompt_pinned_message)
-        clear_pin_action.triggered.connect(self.clear_pinned_message)
-        toggle_alarm_action.triggered.connect(self.toggle_alarm)
-        pin_window_action.triggered.connect(self.toggle_pin)
-        settings_action.triggered.connect(self.settings_window.show)
-        quit_action.triggered.connect(QApplication.instance().quit)
-        
-        # Menu
-        # Styled Menu
-        tray_menu = QMenu()
+        self.tray_icon.activated.connect(self.tray_activated)
+        self.tray_bindings = []
+        window = self.settings_window
+
+        def mirror(menu, button):
+            # Use the same click path, including exclusivity and disabled states.
+            action = menu.addAction(button.text())
+            action.setCheckable(button.isCheckable())
+
+            def activate():
+                button.click()
+                self.sync_tray()
+
+            action.triggered.connect(activate)
+            self.tray_bindings.append((button, action))
+            return action
+
+        tray_menu = QMenu(self)
         tray_menu.setStyleSheet("""
             QMenu {
                 background-color: #1e1e28;
@@ -914,75 +1205,66 @@ class PetWidget(QWidget):
                 background-color: #5c6bc0;
                 color: #ffffff;
             }
+            QMenu::item:disabled {color:#9898af;}
             QMenu::separator {
                 height: 1px;
                 background-color: #313145;
                 margin: 4px 6px;
             }
         """)
-        tray_menu.addAction(show_action)
-        tray_menu.addAction(stretch_action)
-        
-        # Wardrobe Submenu
-        wardrobe_menu = tray_menu.addMenu("Wardrobe 🎩")
-        self.tray_wardrobe_actions = {}
-        for k, info in ACCESSORIES.items():
-            act = QAction(f"{info['icon']}  {info['name']}", self)
-            act.setCheckable(True)
-            act.setChecked(self.settings.get("accessory", "none") == k)
-            act.triggered.connect(lambda checked, key=k: self.settings_window.set_accessory(key))
-            wardrobe_menu.addAction(act)
-            self.tray_wardrobe_actions[k] = act
+        tray_menu.addAction("&Settings...", window.open_settings)
+        mirror(tray_menu, window.bring_button)
+        self.quiet_action = mirror(tray_menu, window.quiet_cb)
+        self.pin_action = mirror(tray_menu, window.pin_cb)
+        self.fullscreen_action = mirror(tray_menu, window.fullscreen_cb)
+        tray_menu.addSeparator()
 
-        # Coat Presets Submenu
-        coat_menu = tray_menu.addMenu("Coat Presets 🐾")
-        self.coat_menu = coat_menu
-        self.play_action = tray_menu.addAction("Particle play (pet, scroll)")
-        self.play_action.setCheckable(True)
-        self.play_action.setChecked(self.settings.get("particle_play", True))
-        self.play_action.setEnabled(not self.uses_sheet())
-        self.play_action.toggled.connect(self.toggle_particle_play)
-        coat_menu.setEnabled(not self.uses_sheet())
-        self.tray_coat_actions = {}
-        for k, info in COAT_PRESETS.items():
-            act = QAction(f"{info['icon']}  {info['name']}", self)
-            act.setCheckable(True)
-            act.setChecked(self.settings.get("coat_preset", "black") == k)
-            act.triggered.connect(lambda checked, key=k: self.settings_window.set_coat_preset(key))
-            coat_menu.addAction(act)
-            self.tray_coat_actions[k] = act
+        appearance = tray_menu.addMenu("&Appearance")
+        self.sprite_mode_action = mirror(appearance, window.sheet_button)
+        self.generator_action = mirror(appearance, window.generator_button)
+        self.character_menu = appearance.addMenu("Companion")
+        self.character_actions = {key: mirror(self.character_menu, button)
+                                  for key, button in window.character_buttons.items()}
+        self.coat_menu = appearance.addMenu("Cat coat")
+        self.tray_coat_actions = {key: mirror(self.coat_menu, button)
+                                  for button, key, _ in window.preset_buttons}
+        sizes = appearance.addMenu("Desktop size")
+        self.size_actions = {factor: mirror(sizes, button) for button, factor in window.size_buttons}
+        wardrobe = tray_menu.addMenu("&Wardrobe")
+        self.tray_wardrobe_actions = {key: mirror(wardrobe, button) for button, key in window.acc_buttons}
 
+        reactions = tray_menu.addMenu("&Reactions")
+        self.typing_action = mirror(reactions, window.typing_cb)
+        self.scroll_action = mirror(reactions, window.scroll_cb)
+        self.play_action = mirror(reactions, window.play_cb)
         tray_menu.addSeparator()
-        tray_menu.addAction(pin_window_action)
+        focus = tray_menu.addMenu("&Pomodoro")
+        self.pomo_action = mirror(focus, window.pomo_cb)
+        self.start_action = mirror(focus, window.start_button)
+        self.task_action = mirror(focus, window.task_button)
+        mirror(tray_menu, window.manage_button)
+        mirror(tray_menu, window.stretch_button)
+        self.mute_action = mirror(tray_menu, window.mute_cb)
+        self.note_action = mirror(tray_menu, window.note_button)
+        self.clear_action = mirror(tray_menu, window.clear_button)
         tray_menu.addSeparator()
-        tray_menu.addAction(set_task_action)
-        tray_menu.addAction(toggle_alarm_action)
-        tray_menu.addSeparator()
-        tray_menu.addAction(set_pin_action)
-        tray_menu.addAction(clear_pin_action)
-        tray_menu.addSeparator()
-        tray_menu.addAction(settings_action)
-        tray_menu.addSeparator()
-        tray_menu.addAction(quit_action)
-        
+        tray_menu.addAction("E&xit Nyx", QApplication.instance().quit)
+        self.sync_tray()
         self.tray_icon.setContextMenu(tray_menu)
         self.tray_icon.show()
 
-
-
-    def update_tray_wardrobe_checks(self):
-        curr = self.settings.get("accessory", "none")
-        if hasattr(self, 'tray_wardrobe_actions'):
-            for k, act in self.tray_wardrobe_actions.items():
-                act.setChecked(k == curr)
-
-    def update_tray_coat_checks(self):
-        curr = self.settings.get("coat_preset", "black")
-        if curr == "charcoal":
-            curr = "slate"
-        if hasattr(self, 'tray_coat_actions'):
-            for k, act in self.tray_coat_actions.items():
-                act.setChecked(k == curr)
+    def sync_tray(self):
+        if not hasattr(self, "tray_bindings"):
+            return
+        self.coat_menu.setEnabled(not self.uses_sheet())
+        self.character_menu.setEnabled(self.uses_sheet())
+        for button, action in self.tray_bindings:
+            action.setText(button.text())
+            action.setEnabled(button.isEnabled())
+            if action.isCheckable():
+                action.setChecked(button.isChecked())
+        if not self.scroll_action.isEnabled():
+            self.scroll_action.setText("Paper roll (requires Particle play)")
 
     def contextMenuEvent(self, event):
         # Allow right-clicking directly on the desktop cat
@@ -1001,24 +1283,22 @@ class PetWidget(QWidget):
             if hasattr(self, 'tray_icon') and self.tray_icon.isVisible():
                 self.tray_icon.hide()
             self.setWindowFlags(flags)
-            self.show()
+            if hasattr(self, "anim_timer") and not self.suppressed:
+                self.show()
             if hasattr(self, 'tray_icon'):
                 self.tray_icon.show()
 
     # --- Productivity Prompts ---
     def set_pomodoro_task(self):
-        task, ok = QInputDialog.getText(self, "Set Task", "What are you working on right now?")
+        parent = self.settings_window if self.settings_window.isVisible() else self
+        task, ok = QInputDialog.getText(parent, "Set Task", "What are you working on right now?")
         if ok:
             self.current_task = task.strip()
             self.settings["pomodoro_enabled"] = True
-            self.save_and_apply_settings()
-            if hasattr(self, 'settings_window') and hasattr(self.settings_window, 'pomo_cb'):
-                self.settings_window.pomo_cb.blockSignals(True)
-                self.settings_window.pomo_cb.setChecked(True)
-                self.settings_window.pomo_cb.blockSignals(False)
             self.pomo_active = True
             self.pomo_mode = "focus"
             self.pomo_seconds = max(1, self.settings.get("pomo_focus_min", 25)) * 60
+            self.save_and_apply_settings()
             self.update()
 
     def toggle_pin(self, checked):
@@ -1027,13 +1307,16 @@ class PetWidget(QWidget):
         self.apply_window_flags()
 
     def prompt_pinned_message(self):
-        text, ok = QInputDialog.getText(self, "Pinned Message", "Enter your reminder:")
+        parent = self.settings_window if self.settings_window.isVisible() else self
+        text, ok = QInputDialog.getText(parent, "Pinned Message", "Enter your reminder:", text=self.pinned_message)
         if ok and text.strip():
             self.pinned_message = text.strip()
+            self.save_and_apply_settings()
             self.update()
 
     def clear_pinned_message(self):
         self.pinned_message = ""
+        self.save_and_apply_settings()
         self.update()
 
     def toggle_alarm(self):
@@ -1048,10 +1331,14 @@ class PetWidget(QWidget):
         else:
             self.pomo_seconds = 0
             self.pomo_mode = "focus"
+        self.save_and_apply_settings()
         self.update()
 
     def wake_up(self):
         if self.state == "SLEEPING":
+            # Time spent asleep must not advance a newly started gesture.
+            self.last_step_ns = time.monotonic_ns()
+            self.anim_timer.setInterval(20)
             self.state = "WAKING"
             self.waking_frames = 15  # ~300ms waking blink transition at 50 FPS
             self.is_blinking = True
@@ -1070,6 +1357,8 @@ class PetWidget(QWidget):
                 and self.get_current_animation_name() in ("IDLE", "VIBING", "WATCHING"))
 
     def on_wheel(self, delta):
+        if self.suppressed:
+            return
         if delta and self.settings.get("react_to_scroll", True) and (
                 self.uses_sheet() or self.settings.get("particle_play", True)):
             self.on_input_activity()
@@ -1097,7 +1386,7 @@ class PetWidget(QWidget):
         self.idle_time = 0
         if self.state == "SLEEPING":
             self.wake_up()
-        self.update()
+            self.update()
             
     def update_typing_speed(self, now):
         # A three-second window, with enough samples to ignore short bursts.
@@ -1107,6 +1396,8 @@ class PetWidget(QWidget):
         self.current_wpm = (count / 5) / (duration / 60) if count >= 6 and duration >= 1.2 else 0.0
 
     def on_typing_activity(self):
+        if self.suppressed:
+            return
         if not self.settings.get("react_to_typing", True):
             return
         self.idle_time = 0
@@ -1117,7 +1408,7 @@ class PetWidget(QWidget):
             # Crucial: NEVER blink while typing unless waking up!
             self.is_blinking = False
             self.blink_timer = random.randint(300, 500)
-        # Hold keycaps for ~700ms after keystroke
+        # Hold keycaps for 24 simulation steps (480 ms).
         self.typing_timer = 24
         self.sprite_paw ^= 1
         self.sprite_start = self.tick_count
@@ -1136,6 +1427,8 @@ class PetWidget(QWidget):
         self.update()
         
     def play_alarm_sound(self):
+        if self.suppressed or self.settings["mute_alerts"]:
+            return
         try:
             import winsound
             winsound.PlaySound("SystemExclamation", winsound.SND_ALIAS | winsound.SND_ASYNC)
@@ -1182,13 +1475,10 @@ class PetWidget(QWidget):
         self.update_active_app_state()
 
     def _show_temp_bubble(self, msg, duration_ms=5500):
+        if self.suppressed:
+            return
         self.track_bubble_message = msg
         self.update()
-        if hasattr(self, '_track_bubble_timer') and self._track_bubble_timer:
-            self._track_bubble_timer.stop()
-        self._track_bubble_timer = QTimer(self)
-        self._track_bubble_timer.setSingleShot(True)
-        self._track_bubble_timer.timeout.connect(self.clear_track_bubble)
         self._track_bubble_timer.start(duration_ms)
 
     def on_track_changed(self, track_name):
@@ -1206,6 +1496,9 @@ class PetWidget(QWidget):
         self.update()
 
     def trigger_stretch(self):
+        if self.suppressed:
+            self.defer_alert("Time to stretch!", recurring=True)
+            return
         if getattr(self, 'is_dragging', False):
             return
         if hasattr(self, '_purr_timer') and self._purr_timer:
@@ -1242,6 +1535,12 @@ class PetWidget(QWidget):
         return self.state
 
     # --- Logic Updates ---
+    def defer_alert(self, message, recurring=False):
+        if recurring and message in self.pending:
+            return
+        self.pending.append(message)
+        self.save_and_apply_settings()
+
     def update_logic(self):
         if getattr(self, 'active_app_state', '') in ["WATCHING", "VIBING"]:
             self.idle_time = 0
@@ -1252,23 +1551,7 @@ class PetWidget(QWidget):
             if self.idle_time > self.SLEEP_THRESHOLD and self.state != "SLEEPING":
                 self.state = "SLEEPING"
 
-        # Reminders
-        now = datetime.now()
-        reminders_to_keep = []
-        for r in self.settings.get("reminders", []):
-            try:
-                rt = datetime.fromisoformat(r["time"])
-                if now >= rt:
-                    self.pinned_message = r['message']
-                    self.play_alarm_sound()
-                else:
-                    reminders_to_keep.append(r)
-            except Exception:
-                pass
-        
-        if len(reminders_to_keep) != len(self.settings.get("reminders", [])):
-            self.settings["reminders"] = reminders_to_keep
-            self.save_and_apply_settings()
+        self.settings_window.reminders.deliver_due(datetime.now())
 
         # Stretch
         s_min = self.settings.get("stretch_interval_min", 0)
@@ -1285,7 +1568,7 @@ class PetWidget(QWidget):
             self.water_timer += 1
             if self.water_timer >= w_min * 60:
                 self.water_timer = 0
-                self.pinned_message = "Drink some water!"
+                self.defer_alert("Drink some water!", recurring=True)
                 self.play_alarm_sound()
 
         # Productivity Logic (Focus -> Break cycle)
@@ -1299,32 +1582,103 @@ class PetWidget(QWidget):
                     if break_min > 0:
                         self.pomo_mode = "break"
                         self.pomo_seconds = break_min * 60
-                        self._show_temp_bubble("⏰ Focus Done!\nTime for a break ☕", 5500)
+                        if self.suppressed:
+                            self.defer_alert("Focus finished. Time for a break.")
+                        else:
+                            self._show_temp_bubble("⏰ Focus Done!\nTime for a break ☕", 5500)
+                            self.save_and_apply_settings()
                     else:
                         self.pomo_active = False
-                        self.pinned_message = "⏰ POMODORO DONE! ⏰"
+                        self.defer_alert("⏰ POMODORO DONE! ⏰")
                 else:
                     self.pomo_active = False
                     self.pomo_mode = "focus"
-                    self.pinned_message = "⏰ Break Over! Ready to focus!"
+                    self.defer_alert("⏰ Break Over! Ready to focus!")
+
+    def animate(self):
+        # Fixed 20 ms physics, independent of timer jitter and presentation rate.
+        # Carry fractional time forward but never replay a long OS suspension.
+        now = time.monotonic_ns()
+        # Round to the nearest tick so sub-millisecond jitter around a
+        # boundary doesn't alternate zero and double steps.
+        steps = (now - self.last_step_ns + 10_000_000) // 20_000_000
+        if steps <= 0:
+            return
+        self.last_step_ns += steps * 20_000_000
+        for _ in range(min(steps, 5)):
+            self.advance_animation()
+        self.present_animation()
 
     def update_animation(self):
+        """Advance exactly one simulation frame for manual rendering."""
+        self.advance_animation()
+        self.present_animation()
+
+    def present_animation(self):
+        name = self.get_current_animation_name()
+        sheet = self.uses_sheet()
+        cursor = self.mapFromGlobal(QCursor.pos()) if name != "SLEEPING" else None
+        moving = cursor != self.last_cursor
+        self.last_cursor = cursor
+        calm = (name in ("IDLE", "WATCHING", "SLEEPING") and not self.play.roll
+                and not self.sheet_action and not getattr(self, "landing_cushion_frames", 0)
+                and self.state != "WAKING" and not self.is_dragging)
+        interval = 20
+        if calm and not moving:
+            if sheet and name == "SLEEPING":
+                interval = 80
+            elif sheet or name == "SLEEPING" or self.idle_time >= 2:
+                interval = 40
+        if self.anim_timer.interval() != interval:
+            self.anim_timer.setInterval(interval)
+
+        # Static sheet frames often span many ticks. Include text changes so
+        # timers and reminders still appear between sprite transitions.
+        pose = None
+        steam = name == "TYPING" and (self.is_angry or self.typing_heat > .40)
+        if (sheet and not steam and not self.play.roll and not self.is_dragging
+                and name != "DRAGGED" and not getattr(self, "landing_cushion_frames", 0)):
+            sprite, frame = self.sheet_pose(name)
+            ps = max(2, int(self.scale_factor))
+            eyes = self.eye_center(sprite, frame, self.width() // 2 - 20 * ps,
+                                   self.height() // 2 - 22 * ps, ps)
+            gaze = 4
+            if eyes is not None and cursor is not None:
+                delta = cursor - eyes
+                gaze = self.gaze_direction(delta.x(), delta.y())
+            pose = (sprite, frame, gaze, self.pomo_seconds,
+                    len(self.pending), self.pending[0] if self.pending else None)
+            if pose == self.last_pose:
+                return
+        self.last_pose = pose
+        self.update()
+
+    def advance_animation(self):
         self.tick_count += 1
+        if (self.state == "SLEEPING" and self.uses_sheet() and not self.is_typing
+                and not self.sheet_action and not self.play.roll and not self.keystroke_times
+                and not self.typing_heat and not getattr(self, "landing_cushion_frames", 0)):
+            self.sheet_idle_since = None
+            return
         self.update_sheet_action()
         self.update_play()
         
-        if hasattr(self, 'hearts'):
+        anim_name = self.get_current_animation_name()
+        if not self.uses_sheet():
+            self.advance_particles(anim_name)
+        self.advance_motion(anim_name)
+
+    def advance_particles(self, anim_name):
+        if self.hearts or self.is_petting:
             for h in self.hearts:
                 h[1] -= h[3]
                 h[2] -= 3.5
                 h[0] += math.sin(h[1] * 0.12) * 0.6
             self.hearts = [h for h in self.hearts if h[2] > 0]
             
-            if hasattr(self, 'is_petting') and self.is_petting and len(self.hearts) < 2 and self.tick_count % 30 == 0:
+            if self.is_petting and len(self.hearts) < 2 and self.tick_count % 30 == 0:
                 self.hearts.append([random.randint(-10, 10), random.randint(-30, -18), 255.0, random.uniform(0.8, 1.3)])
 
-        anim_name = self.get_current_animation_name()
-        
         # Floating Zzzs for SLEEPING state
         if anim_name == "SLEEPING":
             if self.tick_count % 30 == 0:
@@ -1371,10 +1725,11 @@ class PetWidget(QWidget):
                 n[2] -= 4.0   # fade out
             self.music_notes = [n for n in self.music_notes if n[2] > 0]
 
-        if not self.uses_sheet():
-            delta = self.mapFromGlobal(QCursor.pos()) - self.rect().center()
-            size = max(2, int(self.scale_factor))
-            self.cat.advance(self, anim_name, delta.x() / size, delta.y() / size + 6)
+        delta = self.mapFromGlobal(QCursor.pos()) - self.rect().center()
+        size = max(2, int(self.scale_factor))
+        self.cat.advance(self, anim_name, delta.x() / size, delta.y() / size + 6)
+
+    def advance_motion(self, anim_name):
         # Natural blinking logic (NEVER while typing, dragged, sleeping, purring, or stretching!)
         if getattr(self, 'state', '') == "WAKING":
             self.is_blinking = True
@@ -1452,8 +1807,6 @@ class PetWidget(QWidget):
             if self.typing_timer == 0:
                 self.is_typing = False
                 
-        self.update() 
-
     # --- Drawing ---
     @staticmethod
     def load_atlas(character="nyx"):
@@ -1461,17 +1814,18 @@ class PetWidget(QWidget):
         try:
             with open(os.path.join(directory, character + ".json"), encoding="utf8") as file:
                 data = json.load(file)
-            image = QPixmap(os.path.join(directory, character + ".png"))
+            encoded = (Path(directory) / (character + ".png")).read_bytes()
+            image = decode_sheet(encoded)
             if image.isNull() or not isinstance(data, dict):
                 return None
             w, h = data["frameWidth"], data["frameHeight"]
             if (w, h) != (80, 80) or data["anchor"] != [40, 76]:
                 return None
             tiles = []
-            eye_size = {"toothless": (28, 10), "billy": (34, 9)}.get(character, (7, 7))
-            for encoded in data["gaze"]:
+            eye_size = (34, 9) if character == "billy" else (7, 7)
+            for gaze_png in data["gaze"]:
                 tile = QPixmap()
-                if (not tile.loadFromData(base64.b64decode(encoded), "PNG")
+                if (not tile.loadFromData(base64.b64decode(gaze_png), "PNG")
                         or (tile.width(), tile.height()) != eye_size):
                     return None
                 tiles.append(tile)
@@ -1498,7 +1852,7 @@ class PetWidget(QWidget):
                         or not isinstance(times, list) or len(times) != 12 or 12 * w > image.width()
                         or any(type(t) is not int or t <= 0 for t in times)):
                     return None
-            return image, data
+            return encoded, data
         except (OSError, ValueError, TypeError, KeyError):
             return None
 
@@ -1547,9 +1901,12 @@ class PetWidget(QWidget):
         return 4 + step_x + 3 * step_y
 
     def sheet_frame(self, name, frame, direction):
+        if self.atlas[1]["animations"][name]["eyes"][frame] is None:
+            direction = 4
         key = name, frame, direction
         if key not in self.sheet_cache:
-            atlas, data = self.atlas
+            encoded, data = self.atlas
+            atlas = decode_sheet(encoded)
             anim = data["animations"][name]
             w, h = data["frameWidth"], data["frameHeight"]
             pixmap = atlas.copy(frame * w, anim["row"] * h, w, h)
@@ -1563,12 +1920,12 @@ class PetWidget(QWidget):
                 for offset in ((-9, 3) if tile.width() == 7 else (-tile.width() // 2,)):
                     brush.drawPixmap(hx + offset, hy + top, tile)
                 brush.end()
-            if len(self.sheet_cache) >= 128:
+            if len(self.sheet_cache) >= 32:
                 self.sheet_cache.pop(next(iter(self.sheet_cache)))
             self.sheet_cache[key] = pixmap
         return self.sheet_cache[key]
 
-    def draw_sheet(self, painter, name, cx, floor_y, ps):
+    def sheet_pose(self, name):
         _, data = self.atlas
         if name == "IDLE" and self.sheet_action and self.state == "IDLE":
             name = self.sheet_action
@@ -1588,6 +1945,22 @@ class PetWidget(QWidget):
         if name.startswith("TYPING"):
             # Match the initial key strike, then continue tapping while typing.
             frame = (frame + self.sprite_paw * 3) % len(times)
+        return name, frame
+
+    def eye_center(self, name, frame, x, y, ps):
+        data = self.atlas[1]
+        anim = data["animations"][name]
+        top = anim["eyes"][frame]
+        if top is None:
+            return None
+        head_x, head_y = anim["head"][frame]
+        return QPoint(x + head_x * ps // 2,
+                      y + (head_y + top + data["gaze"][0].height() // 2) * ps // 2)
+
+    def draw_sheet(self, painter, name, cx, floor_y, ps):
+        _, data = self.atlas
+        name, frame = self.sheet_pose(name)
+        anim = data["animations"][name]
         w, h = data["frameWidth"], data["frameHeight"]
         ax, ay = data["anchor"]
         # Two atlas pixels per original desktop grid unit.
@@ -1596,15 +1969,14 @@ class PetWidget(QWidget):
             y -= int(self.lift_offset)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         head_x, head_y = anim["head"][frame]
-        top = anim["eyes"][frame]
+        eyes = self.eye_center(name, frame, x, y, ps)
         direction = 4
-        if top is not None:
-            center = painter.transform().map(QPoint(x + head_x * ps // 2,
-                                                     y + (head_y + top + data["gaze"][0].height() // 2) * ps // 2))
+        if eyes is not None:
+            center = painter.transform().map(eyes)
             delta = self.mapFromGlobal(QCursor.pos()) - center
             direction = self.gaze_direction(delta.x(), delta.y())
         rolling = self.play.roll and self.can_play()
-        if rolling and top is not None:
+        if rolling and eyes is not None:
             direction = 7
         painter.drawPixmap(QRect(x, y, w * ps // 2, h * ps // 2),
                            self.sheet_frame(name, frame, direction))
@@ -1615,6 +1987,7 @@ class PetWidget(QWidget):
         return x + (head_x - 26) * ps // 2, y + head_y * ps // 2
 
     def paintEvent(self, event):
+        self.paint_serial += 1
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         
@@ -1698,9 +2071,7 @@ class PetWidget(QWidget):
             acc_sprite = acc_data.get("sprite", [])
             acc_colors = acc_data.get("colors", {})
             # Align the brim to the moving forehead, independent of hat size.
-            brim = 5
-            if sheet:
-                brim = 6 if self.atlas is self.atlases.get("toothless") else 4
+            brim = 4 if sheet else 5
             cell = pixel_size * .75 if sheet else pixel_size
             center = dest_x + 13 * pixel_size
             baseline = dest_y + brim * pixel_size
@@ -1771,7 +2142,11 @@ class PetWidget(QWidget):
         # 6. Speech Bubble / Reminders / Pomodoro / Now Playing
         self.bubble_interactive_rect = QRect()
         msg_to_draw = None
-        if hasattr(self, 'track_bubble_message') and self.track_bubble_message:
+        if self.pending:
+            msg_to_draw = self.pending[0]
+            if len(self.pending) > 1:
+                msg_to_draw += f"\n{len(self.pending)-1} more · Click for next"
+        elif hasattr(self, 'track_bubble_message') and self.track_bubble_message:
             msg_to_draw = self.track_bubble_message
         elif hasattr(self, 'pinned_message') and self.pinned_message:
             msg_to_draw = self.pinned_message
@@ -1873,8 +2248,15 @@ class PetWidget(QWidget):
             # 1. Click-to-Dismiss Speech Bubbles ("Now Playing" or sticky reminders)
             if hasattr(self, 'bubble_interactive_rect') and not self.bubble_interactive_rect.isNull():
                 if self.bubble_interactive_rect.contains(event.pos()):
-                    self.track_bubble_message = None
-                    self.pinned_message = ""
+                    if self.pending:
+                        self.pending.pop(0)
+                        self.save_and_apply_settings()
+                        self.update()
+                        return
+                    if self.track_bubble_message:
+                        self.track_bubble_message = None
+                    elif self.pinned_message:
+                        self.clear_pinned_message()
                     if hasattr(self, '_track_bubble_timer') and self._track_bubble_timer:
                         self._track_bubble_timer.stop()
                     self.bubble_interactive_rect = QRect()
@@ -1928,6 +2310,7 @@ class PetWidget(QWidget):
             self.mouse_press_pos = None
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             if was_dragging:
+                self.settle_position(self.pos() + self.pet_center())
                 self.state = "IDLE"
                 self.idle_time = 0
                 self.landing_cushion_frames = 6  # ~120ms squash-and-rebound cushion upon landing
@@ -1940,7 +2323,8 @@ class PetWidget(QWidget):
         self.state = "PURRING"
         self.is_petting = True
         self.idle_time = 0
-        self.hearts.append([random.randint(-8, 8), random.randint(-28, -16), 255.0, random.uniform(0.8, 1.4)])
+        if not self.uses_sheet():
+            self.hearts.append([random.randint(-8, 8), random.randint(-28, -16), 255.0, random.uniform(0.8, 1.4)])
         self._purr_timer.start(3000)
 
     def reset_to_idle(self):
@@ -1949,18 +2333,72 @@ class PetWidget(QWidget):
             self.state = "IDLE"
         self.update()
 
-if __name__ == '__main__':
-    import traceback
-    def excepthook(exc_type, exc_value, exc_tb):
-        log_path = os.path.join(APP_DIR, "error.log")
-        with open(log_path, "w", encoding="utf-8") as f:
-            traceback.print_exception(exc_type, exc_value, exc_tb, file=f)
-    sys.excepthook = excepthook
+def smoke_test(application):
+    """Exercise the packaged Qt event loop without hooks or a real profile."""
+    import tempfile
+    global SETTINGS_FILE
+    with tempfile.TemporaryDirectory() as folder:
+        SETTINGS_FILE = str(Path(folder) / "settings.json")
+        pet = PetWidget(monitor_input=False)
+        pet.visibility_timer.stop()
+        application.aboutToQuit.connect(pet.cleanup)
+        pet.show()
+        pet.settings_window.show()
 
+        def verify():
+            window = pet.settings_window
+            if (not pet.tick_count or not pet.paint_serial or pet.tray_icon.icon().isNull()
+                    or window.grab().isNull() or not all(pet.atlases.values())):
+                application.exit(2)
+                return
+            for key, button in window.character_buttons.items():
+                button.click()
+                if pet.atlas is not pet.atlases[key] or pet.grab().isNull():
+                    application.exit(3)
+                    return
+            window.generator_button.click()
+            if (pet.uses_sheet() or pet.grab().isNull() or pet.store.error
+                    or load_settings()["render_mode"] != "particles"):
+                application.exit(4)
+                return
+            application.quit()
+
+        QTimer.singleShot(500, verify)
+        return application.exec()
+
+
+if __name__ == '__main__':
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    if sys.argv[1:] == ["--smoke-test"]:
+        sys.exit(smoke_test(app))
+
+    import traceback
+    def excepthook(exc_type, exc_value, exc_tb):
+        try:
+            with (PROFILE.parent / "error.log").open("w", encoding="utf-8") as f:
+                traceback.print_exception(exc_type, exc_value, exc_tb, file=f)
+        except OSError:
+            sys.__excepthook__(exc_type, exc_value, exc_tb)
+    sys.excepthook = excepthook
+
+    # Keep a single writer across versions, even if the executable is renamed.
+    try:
+        PROFILE.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass  # The store reports the error and allows a retry.
+    profile_lock = QLockFile(str(PROFILE.with_suffix(".lock")))
+    profile_lock.setStaleLockTime(0)
+    if not profile_lock.tryLock() and profile_lock.error() == QLockFile.LockError.LockFailedError:
+        QMessageBox.information(None, "Nyx is already running",
+                                "Use the tray icon to open Settings or quit the other copy before upgrading.")
+        sys.exit(0)
     pet = PetWidget()
+    if pet.store.error:
+        pet.settings_window.open_settings()
     app.aboutToQuit.connect(pet.cleanup)
-    pet.show()
+    pet.check_fullscreen()
+    if not pet.suppressed:
+        pet.show()
     sys.exit(app.exec())
 
