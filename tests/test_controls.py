@@ -61,6 +61,72 @@ class Controls(unittest.TestCase):
         self.assertFalse(pet.typing_action.isChecked())
         self.assertFalse(app.load_settings()["react_to_scroll"])
 
+    def face_point(self, dx, dy):
+        pet = self.pet
+        row, index = pet.sheet_pose("IDLE")
+        hx, hy = pet.atlas[1]["animations"][row]["head"][index]
+        scale = pet.scale_factor/2
+        return app.QPoint(pet.width()//2 + round((hx+dx-40)*scale),
+                          pet.height()//2 + round((hy+dy-44)*scale))
+
+    def test_rubs_follow_head_and_release(self):
+        pet = self.pet
+        for key in ("nyx", "billy"):
+            for size in (2, 3, 4):
+                for row, y in (("RUB", 9), ("CHIN", 31)):
+                    pet.character_actions[key].trigger()
+                    pet.scale_factor = size
+                    with patch.object(app.QCursor, "pos") as cursor:
+                        for x in (-7, -2, 3, 7):
+                            cursor.return_value = pet.mapToGlobal(self.face_point(x, y))
+                            pet.update_animation()
+                            self.assertIsNone(pet.touch.action)
+                        cursor.return_value = pet.mapToGlobal(self.face_point(-3, y))
+                        pet.update_animation()
+                        self.assertEqual(pet.sheet_action, row)
+                        for tick in range(110):
+                            cursor.return_value = pet.mapToGlobal(
+                                self.face_point(6 if tick % 10 < 5 else -6, y))
+                            pet.update_animation()
+                        self.assertEqual(pet.sprite_state, row)
+                        self.assertTrue(8 <= pet.touch.frame < 16)
+                        self.assertFalse(pet.grab().isNull())
+                        for _ in range(84):
+                            pet.update_animation()
+                        self.assertIsNone(pet.touch.action)
+                        self.assertEqual(pet.state, "IDLE")
+
+    def test_nose_boop_and_interruptions(self):
+        pet = self.pet
+        left = app.Qt.MouseButton.LeftButton
+        for key, y in (("nyx", 25), ("billy", 22)):
+            pet.character_actions[key].trigger()
+            for size in (2, 3, 4):
+                pet.scale_factor = size
+                QTest.mouseClick(pet, left, pos=self.face_point(0, y))
+                self.assertEqual(pet.sheet_action, "BOOP")
+                pet.on_typing_activity()
+                self.assertIsNone(pet.touch.action)
+                pet.is_typing = False
+                pet.typing_timer = 0
+            point = self.face_point(0, y)
+            QTest.mousePress(pet, left, pos=point)
+            QTest.mouseMove(pet, point+app.QPoint(10, 0))
+            self.assertEqual(pet.state, "DRAGGED")
+            with patch.object(pet, "settle_position") as settle, patch.object(pet.detector, "find") as find:
+                QTest.mouseRelease(pet, left, app.Qt.KeyboardModifier.ShiftModifier, pos=point)
+                find.assert_not_called()
+                settle.assert_called_once()
+            self.assertIsNone(pet.touch.action)
+            self.assertEqual(pet.state, "IDLE")
+        pet.landing_cushion_frames = 0
+        pet.pet_action.trigger()
+        self.assertFalse(self.window.pet_cb.isChecked())
+        self.assertFalse(app.load_settings()["sprite_petting"])
+        QTest.mouseClick(pet, left, pos=self.face_point(0, 22))
+        self.assertEqual(pet.state, "PURRING")
+        self.assertIsNone(pet.touch.action)
+
     def test_animation_clock(self):
         pet = self.pet
         pet.last_step_ns = 0

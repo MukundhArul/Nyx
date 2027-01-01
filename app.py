@@ -27,12 +27,14 @@ from PyQt6.QtCore import Qt, QPoint, QPointF, QRect, QTimer, pyqtSignal, QThread
 from pynput import mouse, keyboard
 # pyrefly: ignore [missing-import]
 import pygetwindow as gw
+from behavior import Behavior, gestures
+from petting import FaceTouch
 from particle_play import ParticlePlay
 from particle_cat import ParticleCat
 from settings_scene import preview_scene
 from reminders import ReminderManager
 import placement
-from fullscreen import FullscreenDetector
+from window_edges import WindowEdges
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
@@ -42,6 +44,8 @@ SPRITE_CHARACTERS = {"nyx": "Nyx", "billy": "Billy"}
 DEFAULT_SETTINGS = {
     "render_mode": "sheet",
     "particle_play": True,
+    "sprite_petting": True,
+    "edge_sitting": True,
     "mute_alerts": False,
     "sprite_character": "nyx",
     "scale_factor": 3.0,
@@ -448,6 +452,10 @@ class SettingsWindow(QWidget):
         self.scroll_cb.setChecked(self.pet.settings.get("react_to_scroll", True))
         self.scroll_cb.toggled.connect(self.on_scroll_changed)
         row.addWidget(self.scroll_cb)
+        self.pet_cb = QCheckBox("Interactive petting")
+        self.pet_cb.setToolTip("Move side to side over the forehead or chin. Click the nose to boop.")
+        self.pet_cb.toggled.connect(self.pet.toggle_sprite_petting)
+        reactions.addWidget(self.pet_cb)
         self.play_cb = QCheckBox("Particle play")
         self.play_cb.toggled.connect(self.pet.toggle_particle_play)
         reactions.addWidget(self.play_cb)
@@ -457,19 +465,28 @@ class SettingsWindow(QWidget):
         visibility = group(desktop, "Window")
         self.pin_cb = QCheckBox("Always on top")
         self.pin_cb.toggled.connect(self.pet.toggle_pin)
-        visibility.addWidget(self.pin_cb)
+        pins = QHBoxLayout()
+        visibility.addLayout(pins)
+        pins.addWidget(self.pin_cb)
         self.fullscreen_cb = QCheckBox("Hide in fullscreen")
         self.fullscreen_cb.setChecked(self.pet.settings["hide_fullscreen"])
         self.fullscreen_cb.setToolTip("Hide only when a fullscreen app is on the companion’s display.")
         self.fullscreen_cb.toggled.connect(self.pet.set_auto_hide)
-        visibility.addWidget(self.fullscreen_cb)
+        pins.addWidget(self.fullscreen_cb)
         self.quiet_cb = QCheckBox("Distraction-free mode")
         self.quiet_cb.setToolTip("Hide until turned off or Nyx quits. Timers continue silently.")
         self.quiet_cb.toggled.connect(self.pet.set_quiet)
         visibility.addWidget(self.quiet_cb)
-        hint(visibility, "Fullscreen hides Nyx on that display. Distraction-free mode hides Nyx until you turn it off or quit. Timers continue silently.")
+        hint(visibility, "Timers continue silently while the companion is hidden.")
         self.bring_button = command(visibility, "Bring to main screen", self.pet.bring_back)
         self.bring_button.setAccessibleDescription("Also exits distraction-free mode.")
+
+        seating = group(desktop, "Edge sitting")
+        self.edge_cb = QCheckBox("Snap to window tops and the desktop edge")
+        self.edge_cb.toggled.connect(self.pet.set_edge_sitting)
+        seating.addWidget(self.edge_cb)
+        hint(seating, "Drop a sprite near a window’s top edge to follow it. Hold Shift when dropping to place freely.")
+        self.sit_button = command(seating, "Sit at bottom of desktop", self.pet.sit_at_bottom)
 
         alerts = group(desktop, "Alerts and messages")
         self.mute_cb = QCheckBox("Mute timer and reminder sounds")
@@ -482,7 +499,7 @@ class SettingsWindow(QWidget):
         alerts.addLayout(actions)
         self.note_button = command(actions, "Pin message...", self.pet.prompt_pinned_message)
         self.clear_button = command(actions, "Clear message", self.pet.clear_pinned_message)
-        hint(desktop, "Use Ctrl+1 through Ctrl+5 to switch tabs. Tab and Shift+Tab move between controls. Use arrow keys for renderers and companions, Space to select and Esc to close Settings.")
+        hint(desktop, "Ctrl+1–5 switches tabs. Tab moves focus, arrows change choices, Space selects and Esc closes Settings.")
         desktop.addStretch()
 
         def interval(layout, label, key, handler):
@@ -559,6 +576,8 @@ class SettingsWindow(QWidget):
             (self.pin_cb, settings["always_on_top"]),
             (self.fullscreen_cb, settings["hide_fullscreen"]),
             (self.play_cb, settings["particle_play"]),
+            (self.pet_cb, settings["sprite_petting"]),
+            (self.edge_cb, settings["edge_sitting"]),
             (self.mute_cb, settings["mute_alerts"]),
             (self.pomo_cb, enabled),
             (self.quiet_cb, pet.quiet),
@@ -567,9 +586,16 @@ class SettingsWindow(QWidget):
                 control.setChecked(value)
         self.play_cb.setEnabled(not sheet)
         self.play_cb.setVisible(not sheet)
-        self.play_hint.setVisible(not sheet)
+        self.edge_cb.setEnabled(sheet)
+        self.sit_button.setEnabled(sheet and settings["edge_sitting"])
+        self.pet_cb.setVisible(sheet)
+        self.pet_cb.setEnabled(sheet)
+        self.play_hint.setVisible(True)
         self.play_hint.setText("Particle play allows head rubs and scroll reactions."
                                if settings["particle_play"] else "Turn on Particle play to use paper roll on scroll.")
+        if sheet:
+            self.play_hint.setText(self.pet_cb.toolTip() if settings["sprite_petting"]
+                                   else "Click to purr. Drag to move your companion.")
         self.scroll_cb.setEnabled(sheet or settings["particle_play"])
         self.scroll_cb.setAccessibleDescription("" if self.scroll_cb.isEnabled() else self.play_hint.text())
         self.start_button.setText("Stop session" if pet.pomo_active else "Start focus")
@@ -692,7 +718,6 @@ class SettingsWindow(QWidget):
         self.pet.atlas = self.pet.atlases[key]
         self.pet.settings["sprite_character"] = key
         self.pet.sheet_cache.clear()
-        self.pet.sheet_action = self.pet.sheet_idle_since = None
         self.set_render_mode(True)
 
     def set_render_mode(self, sheet):
@@ -704,7 +729,12 @@ class SettingsWindow(QWidget):
         self.pet.music_notes.clear()
         self.pet.sleeping_zzzs.clear()
         self.pet.settings["render_mode"] = "sheet" if sheet else "particles"
+        self.pet.reset_behavior()
+        self.pet.restore_position()
         self.pet.sprite_state = None
+        self.pet.sleep_progress = None
+        self.pet.landing_cushion_frames = 0
+        self.pet.strike_tick = None
         self.update_render_controls()
         self.pet.save_and_apply_settings()
         self.pet.update()
@@ -913,11 +943,10 @@ class PetWidget(QWidget):
         if self.atlas is None:
             self.atlas = next((atlas for atlas in self.atlases.values() if atlas), None)
         self.sprite_state = None
-        self.sheet_action = None
-        self.sheet_idle_since = None
-        self.sheet_next_idle = "GROOM"
-        self.sheet_wave_ready = True
-        self.sheet_wave_after = 0
+        self.sleep_progress = None
+        self.strike_tick = None
+        self.lift_paws = False
+        self.reset_behavior()
         self.sheet_cache = {}
         self.play = ParticlePlay()
         self.cat = ParticleCat()
@@ -983,7 +1012,11 @@ class PetWidget(QWidget):
         
         # Phase 5 Sprite states
         self.scale_factor = self.settings["scale_factor"]
-        self.detector = FullscreenDetector()
+        self.detector = WindowEdges()
+        self.perched = False
+        self.attachment = None
+        self.seat_motion = None
+        self.follow_until = 0
         self.quiet = self.fullscreen = self.suppressed = False
         self.clear_samples = 0
         self.pending = self.settings.setdefault("pending_alerts", [])
@@ -1087,14 +1120,96 @@ class PetWidget(QWidget):
     def pet_center(self):
         return QPoint(self.width() // 2, self.height() // 2)
 
+    def leave_edge(self):
+        self.attachment = self.seat_motion = None
+        self.follow_until = 0
+        self.perched = False
+
+    def set_edge_sitting(self, enabled):
+        self.settings["edge_sitting"] = enabled
+        if not enabled and self.perched:
+            self.settle_position(self.pos() + self.pet_center())
+            self.update()
+        else:
+            self.save_and_apply_settings()
+
+    def sit_at_bottom(self):
+        if not self.uses_sheet() or not self.settings["edge_sitting"] or self.is_dragging:
+            return
+        point = self.pos() + self.pet_center()
+        screen = QApplication.screenAt(point) or QApplication.primaryScreen()
+        if screen:
+            target = placement.desktop_seat(point, screen.availableGeometry(), self.scale_factor)
+            self.start_seat(screen, target)
+
+    def start_seat(self, screen, target, attachment=None):
+        self.attachment = attachment
+        self.landing_cushion_frames = 0
+        self.perched = True
+        origin = self.pos() + self.pet_center()
+        duration = min(24, 6 + (target-origin).manhattanLength()//32)
+        self.seat_motion = (self.tick_count, duration, origin, target)
+        # Save a desktop fallback only. A window handle cannot survive relaunch.
+        saved = placement.remember(placement.constrain(target, screen.availableGeometry(),
+                                                       self.scale_factor), screen, self.scale_factor)
+        saved["bottom"] = True
+        self.settings["position"] = saved
+        self.save_and_apply_settings()
+
+    def drop_at_edge(self, point):
+        screen = QApplication.screenAt(point)
+        if not screen or not self.uses_sheet() or not self.settings["edge_sitting"]:
+            return False
+        area = screen.availableGeometry()
+        scale = self.scale_factor
+        if point.y()+16*scale >= area.bottom()+1-8*scale:
+            self.start_seat(screen, placement.desktop_seat(point, area, scale))
+            return True
+        found = self.detector.find(point, screen, scale)
+        if not found:
+            return False
+        attachment, target = found
+        self.start_seat(screen, target, attachment)
+        return True
+
+    def follow_seat(self):
+        if self.attachment:
+            target = self.detector.follow(self.attachment, QApplication.screens(), self.scale_factor)
+            if target is None:
+                self.sit_at_bottom()
+            elif not self.seat_motion:
+                if self.pos()+self.pet_center() != target:
+                    self.move(target-self.pet_center())
+                    self.follow_until = self.tick_count + 10
+                return
+        if self.seat_motion:
+            start, duration, origin, end = self.seat_motion
+            if self.attachment:
+                end = target
+            u = min(1, (self.tick_count-start)/duration)
+            self.move(origin + (end-origin)*(u*u*(3-2*u)) - self.pet_center())
+            if u == 1:
+                self.seat_motion = None
+                self.landing_cushion_frames = 12
+
     def restore_position(self):
         primary = QApplication.primaryScreen()
         if primary is not None and not self.is_dragging:
-            point = placement.restore(self.settings.get("position"), QApplication.screens(),
-                                      primary, self.scale_factor)
+            if self.attachment and self.uses_sheet():
+                self.follow_seat()
+                return
+            self.leave_edge()
+            saved = self.settings.get("position")
+            point = placement.restore(saved, QApplication.screens(), primary, self.scale_factor)
+            if (self.uses_sheet() and self.settings["edge_sitting"]
+                    and isinstance(saved, dict) and saved.get("bottom") is True):
+                screen = QApplication.screenAt(point) or primary
+                point = placement.desktop_seat(point, screen.availableGeometry(), self.scale_factor)
+                self.perched = True
             self.move(point - self.pet_center())
 
     def settle_position(self, point):
+        self.leave_edge()
         screen = QApplication.screenAt(point) or QApplication.primaryScreen()
         if screen is None:
             return
@@ -1140,6 +1255,10 @@ class PetWidget(QWidget):
             return
         self.suppressed = hidden
         if hidden:
+            if self.behavior:
+                self.behavior.interrupt()
+                self.touch.reset()
+                self.nose_press = False
             self.hide()
             self.anim_timer.stop()
             self.clear_track_bubble()
@@ -1217,6 +1336,7 @@ class PetWidget(QWidget):
         self.quiet_action = mirror(tray_menu, window.quiet_cb)
         self.pin_action = mirror(tray_menu, window.pin_cb)
         self.fullscreen_action = mirror(tray_menu, window.fullscreen_cb)
+        self.sit_action = mirror(tray_menu, window.sit_button)
         tray_menu.addSeparator()
 
         appearance = tray_menu.addMenu("&Appearance")
@@ -1236,7 +1356,9 @@ class PetWidget(QWidget):
         reactions = tray_menu.addMenu("&Reactions")
         self.typing_action = mirror(reactions, window.typing_cb)
         self.scroll_action = mirror(reactions, window.scroll_cb)
+        self.edge_action = mirror(reactions, window.edge_cb)
         self.play_action = mirror(reactions, window.play_cb)
+        self.pet_action = mirror(reactions, window.pet_cb)
         tray_menu.addSeparator()
         focus = tray_menu.addMenu("&Pomodoro")
         self.pomo_action = mirror(focus, window.pomo_cb)
@@ -1256,6 +1378,7 @@ class PetWidget(QWidget):
     def sync_tray(self):
         if not hasattr(self, "tray_bindings"):
             return
+        self.pet_action.setVisible(self.uses_sheet())
         self.coat_menu.setEnabled(not self.uses_sheet())
         self.character_menu.setEnabled(self.uses_sheet())
         for button, action in self.tray_bindings:
@@ -1340,12 +1463,25 @@ class PetWidget(QWidget):
             self.last_step_ns = time.monotonic_ns()
             self.anim_timer.setInterval(20)
             self.state = "WAKING"
-            self.waking_frames = 15  # ~300ms waking blink transition at 50 FPS
+            if self.uses_sheet():
+                # Reverse from the current crouch, even if interrupted mid-nap.
+                if self.sleep_progress is None:
+                    self.sleep_progress = 48
+                self.waking_frames = max(1, (self.sleep_progress + 1) // 2)
+            else:
+                self.waking_frames = 15
             self.is_blinking = True
             if hasattr(self, 'sleeping_zzzs'):
                 self.sleeping_zzzs.clear()
 
     # --- Signals ---
+    def toggle_sprite_petting(self, enabled):
+        self.settings["sprite_petting"] = enabled
+        self.nose_press = False
+        if self.touch:
+            self.touch.reset()
+        self.save_and_apply_settings()
+
     def toggle_particle_play(self, enabled):
         self.settings["particle_play"] = enabled
         self.play = ParticlePlay()
@@ -1363,7 +1499,9 @@ class PetWidget(QWidget):
                 self.uses_sheet() or self.settings.get("particle_play", True)):
             self.on_input_activity()
             if self.can_play():
-                self.sheet_action = self.sheet_idle_since = None
+                if self.behavior:
+                    self.behavior.interrupt()
+                    self.touch.reset()
                 self.play.scroll(delta)
 
     def update_play(self):
@@ -1403,6 +1541,10 @@ class PetWidget(QWidget):
         self.idle_time = 0
         if self.state == "SLEEPING":
             self.wake_up()
+        if self.uses_sheet():
+            self.behavior.typed(self.tick_count)
+            self.touch.reset()
+        self.lift_paws = not self.is_typing or self.typing_timer <= 4
         self.is_typing = True
         if self.state != "WAKING":
             # Crucial: NEVER blink while typing unless waking up!
@@ -1411,8 +1553,7 @@ class PetWidget(QWidget):
         # Hold keycaps for 24 simulation steps (480 ms).
         self.typing_timer = 24
         self.sprite_paw ^= 1
-        self.sprite_start = self.tick_count
-        
+        self.strike_tick = self.tick_count
         now = time.monotonic()
         self.keystroke_times.append(now)
         self.update_typing_speed(now)
@@ -1550,6 +1691,8 @@ class PetWidget(QWidget):
             self.idle_time += 1
             if self.idle_time > self.SLEEP_THRESHOLD and self.state != "SLEEPING":
                 self.state = "SLEEPING"
+                if self.uses_sheet():
+                    self.sleep_progress = 0
 
         self.settings_window.reminders.deliver_due(datetime.now())
 
@@ -1615,16 +1758,21 @@ class PetWidget(QWidget):
         self.present_animation()
 
     def present_animation(self):
+        if (self.attachment or self.seat_motion) and not self.suppressed:
+            self.follow_seat()
         name = self.get_current_animation_name()
         sheet = self.uses_sheet()
         cursor = self.mapFromGlobal(QCursor.pos()) if name != "SLEEPING" else None
+        if sheet:
+            self.update_sheet_action(name, cursor)
         moving = cursor != self.last_cursor
         self.last_cursor = cursor
         calm = (name in ("IDLE", "WATCHING", "SLEEPING") and not self.play.roll
                 and not self.sheet_action and not getattr(self, "landing_cushion_frames", 0)
                 and self.state != "WAKING" and not self.is_dragging)
         interval = 20
-        if calm and not moving:
+        if (calm and not moving and self.sleep_progress is None and not self.seat_motion
+                and self.tick_count >= self.follow_until):
             if sheet and name == "SLEEPING":
                 interval = 80
             elif sheet or name == "SLEEPING" or self.idle_time >= 2:
@@ -1646,7 +1794,7 @@ class PetWidget(QWidget):
             if eyes is not None and cursor is not None:
                 delta = cursor - eyes
                 gaze = self.gaze_direction(delta.x(), delta.y())
-            pose = (sprite, frame, gaze, self.pomo_seconds,
+            pose = (sprite, frame, gaze, self.hand_pose(sprite), self.pomo_seconds,
                     len(self.pending), self.pending[0] if self.pending else None)
             if pose == self.last_pose:
                 return
@@ -1655,12 +1803,22 @@ class PetWidget(QWidget):
 
     def advance_animation(self):
         self.tick_count += 1
+        if self.sleep_progress is not None:
+            if self.state == "SLEEPING":
+                self.sleep_progress += 1
+                if self.sleep_progress >= 48:
+                    self.sleep_progress = None
+            elif self.state == "WAKING":
+                self.sleep_progress = max(0, self.sleep_progress - (4 if self.is_typing else 2))
+                if not self.sleep_progress:
+                    self.waking_frames = 1
+                    self.sleep_progress = None
+            else:
+                self.sleep_progress = None
         if (self.state == "SLEEPING" and self.uses_sheet() and not self.is_typing
                 and not self.sheet_action and not self.play.roll and not self.keystroke_times
                 and not self.typing_heat and not getattr(self, "landing_cushion_frames", 0)):
-            self.sheet_idle_since = None
             return
-        self.update_sheet_action()
         self.update_play()
         
         anim_name = self.get_current_animation_name()
@@ -1800,7 +1958,7 @@ class PetWidget(QWidget):
             else:
                 self.is_blinking = True
 
-        if anim_name == "STRETCHING" and self.tick_count - self.stretch_start >= 180:
+        if anim_name == "STRETCHING" and self.tick_count - self.stretch_start >= (90 if self.uses_sheet() else 180):
             self.state = "IDLE"
         if self.typing_timer > 0:
             self.typing_timer -= 1
@@ -1832,24 +1990,26 @@ class PetWidget(QWidget):
             if len(tiles) != 18:
                 return None
             data["gaze"] = tiles
-            required = (*SHEET_GRIDS, "GROOM", "YAWN", "WAVE")
-            for name in required:
+            required = {name: 24
+                        for name in (*SHEET_GRIDS, *gestures(character), *FaceTouch.ROWS, "DREAM", "PERCH")}
+            required.update(SETTLE=24, LAND=12, KEYS_OUT=8)
+            for name, count in required.items():
                 anim = data["animations"][name]
                 eyes = anim["eyes"]
-                if (not isinstance(eyes, list) or len(eyes) != 12 or any(
+                if (not isinstance(eyes, list) or len(eyes) != count or any(
                         v is not None and (type(v) is not int or not 0 <= v <= 73)
                         for v in eyes)):
                     return None
                 times = anim["durationsMs"]
                 heads = anim["head"]
-                if (not isinstance(heads, list) or len(heads) != 12
+                if (not isinstance(heads, list) or len(heads) != count
                         or any(not isinstance(pt, list) or len(pt) != 2
                                or any(type(v) is not int or not 0 <= v < 80 for v in pt)
                                for pt in heads)):
                     return None
                 row = anim["row"]
                 if (not isinstance(row, int) or row < 0 or (row + 1) * h > image.height()
-                        or not isinstance(times, list) or len(times) != 12 or 12 * w > image.width()
+                        or not isinstance(times, list) or len(times) != count or count * w > image.width()
                         or any(type(t) is not int or t <= 0 for t in times)):
                     return None
             return encoded, data
@@ -1859,36 +2019,56 @@ class PetWidget(QWidget):
     def uses_sheet(self):
         return self.settings.get("render_mode") == "sheet" and self.atlas is not None
 
-    def update_sheet_action(self):
-        # Idle flourishes never own the main state machine or block input.
-        if self.play.roll or not self.uses_sheet() or self.get_current_animation_name() != "IDLE" or self.state != "IDLE":
-            self.sheet_action = self.sheet_idle_since = None
-            return
-        now = self.tick_count
-        if self.sheet_idle_since is None:
-            self.sheet_idle_since = now
-        if self.sheet_action:
-            if now < self.sheet_action_end:
-                return
-            self.sheet_action = None
-            self.sheet_idle_since = now
+    def reset_behavior(self):
+        self.touch = None
+        self.nose_press = False
+        self.behavior = None
+        if self.uses_sheet():
+            data = self.atlas[1]
+            character = next(key for key, atlas in self.atlases.items() if atlas is self.atlas)
+            self.behavior = Behavior(character, data["animations"])
+            self.touch = FaceTouch(character, data["animations"])
 
+    @property
+    def sheet_action(self):
+        return (self.touch.action or self.behavior.action) if self.behavior else None
+
+    def face_position(self, pos):
+        # Invert draw_sheet's anchor transform, including half pixels at 150%.
         ps = max(2, int(self.scale_factor))
-        delta = self.mapFromGlobal(QCursor.pos()) - QPoint(self.width() // 2 - 5 * ps,
-                                                           self.height() // 2 - 4 * ps)
+        row, frame = self.sheet_pose("IDLE")
+        hx, hy = self.atlas[1]["animations"][row]["head"][frame]
+        return ((pos.x()-self.width()//2)*2/ps + 40-hx,
+                (pos.y()-self.height()//2)*2/ps + 44-hy)
+
+    def can_touch(self):
+        return (self.touch is not None and self.settings["sprite_petting"]
+                and not self.suppressed and not self.landing_cushion_frames
+                and not self.play.roll and self.state == "IDLE"
+                and self.get_current_animation_name() == "IDLE")
+
+    def update_sheet_action(self, name, cursor):
+        # Share the presentation cursor sample and skip head lookup while far away.
+        if (self.suppressed or self.play.roll or self.landing_cushion_frames
+                or self.mouse_press_pos is not None or name != "IDLE" or self.state != "IDLE"):
+            if self.touch.action or self.touch.zone:
+                self.touch.reset()
+            self.behavior.interrupt()
+            return
+        ps = max(2, int(self.scale_factor))
+        delta = cursor - QPoint(self.width() // 2 - 5 * ps, self.height() // 2 - 4 * ps)
         distance = math.hypot(delta.x(), delta.y()) / ps
-        if distance > 34:
-            self.sheet_wave_ready = True
-        if distance < 22 and self.sheet_wave_ready and now >= self.sheet_wave_after:
-            self.sheet_action = "WAVE"
-            self.sheet_wave_ready = False
-            self.sheet_wave_after = now + 300
-        elif now - self.sheet_idle_since >= 500:
-            self.sheet_action = self.sheet_next_idle
-            self.sheet_next_idle = "YAWN" if self.sheet_action == "GROOM" else "GROOM"
-        if self.sheet_action:
-            durations = self.atlas[1]["animations"][self.sheet_action]["durationsMs"]
-            self.sheet_action_end = now + math.ceil(sum(durations) / 20)
+        if self.settings["sprite_petting"] and (distance < 32 or self.touch.action or self.touch.zone):
+            x, y = self.face_position(cursor)
+            self.touch.advance(self.tick_count, x, y, cursor.x()*2/ps)
+            if self.touch.action:
+                self.idle_time = 0
+                self.behavior.petted(self.tick_count)
+                return
+        if self.pomo_active and self.pomo_mode == "focus":
+            self.behavior.interrupt()
+            return
+        self.behavior.advance(self.tick_count, distance, self.idle_time, self.SLEEP_THRESHOLD)
 
     @staticmethod
     def gaze_direction(dx, dy):
@@ -1900,16 +2080,26 @@ class PetWidget(QWidget):
         step_y = int(math.copysign(1, dy)) if abs(dy) > distance * .35 else 0
         return 4 + step_x + 3 * step_y
 
-    def sheet_frame(self, name, frame, direction):
+    def sheet_frame(self, name, frame, direction, hands=None):
         if self.atlas[1]["animations"][name]["eyes"][frame] is None:
             direction = 4
-        key = name, frame, direction
+        key = name, frame, direction, hands
         if key not in self.sheet_cache:
             encoded, data = self.atlas
             atlas = decode_sheet(encoded)
             anim = data["animations"][name]
             w, h = data["frameWidth"], data["frameHeight"]
             pixmap = atlas.copy(frame * w, anim["row"] * h, w, h)
+            if hands is not None:
+                # The keyboard and both forelegs share a fixed shoulder seam.
+                # Replace transparent pixels too when the keyboard slides away.
+                row, index = hands
+                source = data["animations"][row]["row"]
+                brush = QPainter(pixmap)
+                brush.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+                left, width = (5, 57) if data["image"] == "billy.png" else (6, 50)
+                brush.drawPixmap(left, 47, atlas, index*w + left, source*h + 47, width, 29)
+                brush.end()
             top = anim["eyes"][frame]
             if top is not None and direction != 4:
                 # Composite before scaling to keep the pupils on the fur's pixel grid.
@@ -1925,6 +2115,18 @@ class PetWidget(QWidget):
             self.sheet_cache[key] = pixmap
         return self.sheet_cache[key]
 
+    def hand_pose(self, name):
+        if not name.startswith("TYPING") or self.strike_tick is None:
+            return None
+        if self.typing_timer <= 8:
+            return "KEYS_OUT", 8 - max(1, self.typing_timer)
+        # Reverse part of the recovery on the first key, then tap in place.
+        age = self.tick_count - self.strike_tick
+        if self.lift_paws and age < 2:
+            return "KEYS_OUT", 5 - 3*age
+        hold = 3 if self.lift_paws else 1
+        return "TYPING", (6 * self.sprite_paw + min(3, max(0, age - hold)))
+
     def sheet_pose(self, name):
         _, data = self.atlas
         if name == "IDLE" and self.sheet_action and self.state == "IDLE":
@@ -1932,19 +2134,31 @@ class PetWidget(QWidget):
         if name == "TYPING" and getattr(self, "is_listening_to_music", False):
             name = "TYPING_MUSIC"
         if name != self.sprite_state:
+            music = ("VIBING", "TYPING_MUSIC")
+            keep_beat = name in music and self.sprite_state in music
             self.sprite_state = name
+            if not keep_beat:
+                self.sprite_start = self.tick_count
+        if self.touch.action and name == self.touch.action:
+            return name, self.touch.frame
+        if self.sleep_progress is not None and self.state in ("SLEEPING", "WAKING"):
             self.sprite_start = self.tick_count
+            return "SETTLE", min(23, self.sleep_progress // 2)
+        if self.landing_cushion_frames and name == "IDLE":
+            self.sprite_start = self.tick_count
+            return "LAND", 12 - self.landing_cushion_frames
+        elapsed = (self.tick_count - self.sprite_start) * 20
+        if self.perched and name == "IDLE" and self.state == "IDLE" and not self.seat_motion:
+            name = "PERCH"
+        if name == "SLEEPING" and not (self.pomo_active and self.pomo_mode == "focus"):
+            name, elapsed = self.behavior.sleep_pose(elapsed)
         anim = data["animations"][name]
         times = anim["durationsMs"]
-        elapsed = (self.tick_count - self.sprite_start) * 20
         elapsed = elapsed % sum(times) if anim["loop"] else min(elapsed, sum(times) - 1)
         frame = 0
         while elapsed >= times[frame]:
             elapsed -= times[frame]
             frame += 1
-        if name.startswith("TYPING"):
-            # Match the initial key strike, then continue tapping while typing.
-            frame = (frame + self.sprite_paw * 3) % len(times)
         return name, frame
 
     def eye_center(self, name, frame, x, y, ps):
@@ -1967,6 +2181,8 @@ class PetWidget(QWidget):
         x, y = cx - ax * ps // 2, floor_y - ay * ps // 2
         if name == "DRAGGED":
             y -= int(self.lift_offset)
+        elif name == "LAND":
+            y -= round(self.lift_offset * max(0, 1 - frame / 3))
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         head_x, head_y = anim["head"][frame]
         eyes = self.eye_center(name, frame, x, y, ps)
@@ -1979,7 +2195,7 @@ class PetWidget(QWidget):
         if rolling and eyes is not None:
             direction = 7
         painter.drawPixmap(QRect(x, y, w * ps // 2, h * ps // 2),
-                           self.sheet_frame(name, frame, direction))
+                           self.sheet_frame(name, frame, direction, self.hand_pose(name)))
         if rolling:
             self.play.draw_sheet_roll(painter, x + head_x * ps // 2, floor_y, ps,
                                       data["image"].split(".")[0])
@@ -2019,29 +2235,13 @@ class PetWidget(QWidget):
         grad.setColorAt(1.0, QColor(15, 20, 30, 0))
         painter.setBrush(grad)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(shadow_x, shadow_y, shadow_w, shadow_h)
+        if self.perched:
+            painter.fillRect(shadow_x, floor_y-2, shadow_w, 2, QColor(15, 20, 30, 48))
+        else:
+            painter.drawEllipse(shadow_x, shadow_y, shadow_w, shadow_h)
 
         # 2. Scruff Pivot Physics & Transforms
         painter.save()
-
-        # Cushioned Landing on Drop: squash and rebound
-        cushion_frames = getattr(self, 'landing_cushion_frames', 0)
-        if sheet and cushion_frames > 0 and anim_name != "DRAGGED":
-            if cushion_frames >= 4:
-                # Squash phase (frames 6, 5, 4): cat compresses slightly into the floor and widens
-                sy = 0.91
-                sx = 1.07
-            elif cushion_frames >= 2:
-                # Rebound phase (frames 3, 2): slight upward bounce
-                sy = 1.04
-                sx = 0.98
-            else:
-                # Settle phase (frame 1)
-                sy = 1.01
-                sx = 0.99
-            painter.translate(cx, floor_y)
-            painter.scale(sx, sy)
-            painter.translate(-cx, -floor_y)
 
         # Pendulum wobble when dragged
         wobble = getattr(self, 'wobble_angle', 0.0)
@@ -2266,6 +2466,7 @@ class PetWidget(QWidget):
             if self.state == "SLEEPING":
                 self.wake_up()
 
+            self.nose_press = self.can_touch() and self.touch.hit(*self.face_position(event.pos())) == "BOOP"
             self._press_active = True
             self.mouse_press_pos = event.globalPosition().toPoint()
             self.last_drag_pos = event.globalPosition().toPoint()
@@ -2282,6 +2483,7 @@ class PetWidget(QWidget):
                 dist = math.hypot(curr_pos.x() - self.mouse_press_pos.x(), curr_pos.y() - self.mouse_press_pos.y())
                 if dist >= 4:
                     self.drag_has_started = True
+                    self.leave_edge()
                     self.is_dragging = True
                     self.is_petting = False
                     if hasattr(self, '_purr_timer') and self._purr_timer:
@@ -2310,16 +2512,24 @@ class PetWidget(QWidget):
             self.mouse_press_pos = None
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             if was_dragging:
-                self.settle_position(self.pos() + self.pet_center())
+                point = self.pos() + self.pet_center()
+                if event.modifiers() & Qt.KeyboardModifier.ShiftModifier or not self.drop_at_edge(point):
+                    self.settle_position(point)
+                    self.landing_cushion_frames = 12 if self.uses_sheet() else 6
                 self.state = "IDLE"
                 self.idle_time = 0
-                self.landing_cushion_frames = 6  # ~120ms squash-and-rebound cushion upon landing
-            else:
-                if self.state != "WAKING":
-                    self.start_purring()
+            elif self.nose_press and self.can_touch():
+                self.idle_time = 0
+                self.behavior.petted(self.tick_count)
+                self.touch.start("BOOP", self.tick_count)
+            elif self.state != "WAKING":
+                self.start_purring()
+            self.nose_press = False
             self.update()
 
     def start_purring(self):
+        if self.uses_sheet():
+            self.behavior.petted(self.tick_count)
         self.state = "PURRING"
         self.is_petting = True
         self.idle_time = 0

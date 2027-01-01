@@ -1,4 +1,5 @@
 """Exercise both real sheets, every gaze variant and renderer transitions."""
+from hashlib import sha256
 import sys
 import tempfile
 from pathlib import Path
@@ -24,7 +25,7 @@ def check_frames(pet):
         button.click()
         data = pet.atlas[1]
         assert data["image"] == key + ".png"
-        assert len({a["row"] for a in data["animations"].values()}) == 12
+        assert len({a["row"] for a in data["animations"].values()}) == 26
         for name, anim in data["animations"].items():
             for index, top in enumerate(anim["eyes"]):
                 variants = set()
@@ -38,30 +39,147 @@ def check_frames(pet):
                     variants.add(pixels)
                 assert len(variants) == (1 if top is None else 9), (key, name, index)
                 count += 1
-    assert count == 288
+    assert count == 1192
+
+
+def check_motion(pet, character):
+    pet.settings_window.character_buttons[character].click()
+    anim = pet.atlas[1]["animations"]
+    # Both ends of the reversible pose must join the original artwork exactly.
+    for i, name in ((0, "IDLE"), (23, "SLEEPING")):
+        assert pet.sheet_frame("SETTLE", i, 4).toImage() == pet.sheet_frame(name, 0, 4).toImage()
+    assert anim["PERCH"]["loop"]
+    for index in (0, 23):
+        assert pet.sheet_frame("PERCH", index, 4).toImage() == pet.sheet_frame("IDLE", 0, 4).toImage()
+    for row in (*app.FaceTouch.ROWS, "TILT", "BLINK", "EAR_FLICK", "LOAF", "SNEEZE", "DREAM",
+                pet.behavior.profile.signature):
+        base = "SLEEPING" if row == "DREAM" else "IDLE"
+        rest = pet.sheet_frame(base, 0, 4).toImage()
+        assert not anim[row]["loop"]
+        for index in (0, 23):
+            assert pet.sheet_frame(row, index, 4).toImage() == rest, (character, row, index)
+    if character == "billy":
+        rest = pet.sheet_frame("IDLE", 0, 4).toImage()
+        rgba = rest.convertToFormat(rest.Format.Format_RGBA8888)
+        digest = sha256(rgba.constBits().asstring(rgba.sizeInBytes())).hexdigest()
+        # Original Billy, before the animation pass.
+        assert digest == "33a5a0631eb3ddd33bcccc6de92323cb81130c5c223dea1d5362ca4eac46f217"
+        for row in ("WAVE", "YAWN", "GROOM", "STRETCHING", "LAND", "KEYS_OUT"):
+            last = len(anim[row]["head"]) - 1
+            assert pet.sheet_frame(row, last, 4).toImage() == rest, row
+        assert anim["VIBING"]["head"] == anim["TYPING_MUSIC"]["head"]
+    heights = [y for x, y in anim["SETTLE"]["head"]]
+    assert all(0 <= b-a <= 3 for a, b in zip(heights, heights[1:]))
+    for ticks in (21, 52):
+        pet.idle_time = pet.SLEEP_THRESHOLD
+        pet.update_logic()
+        for _ in range(ticks):
+            pet.update_animation()
+        before = pet.sheet_pose("SLEEPING")
+        pet.on_input_activity()
+        after = pet.sheet_pose("IDLE")
+        assert after == (before if ticks < 48 else ("SETTLE", 23))
+        for _ in range(24):
+            pet.update_animation()
+        assert pet.state == "IDLE" and pet.sleep_progress is None
+
+    pet.state = "SLEEPING"
+    pet.sheet_pose("SLEEPING")
+    pet.tick_count += 4*sum(anim["SLEEPING"]["durationsMs"])//20
+    assert pet.sheet_pose("SLEEPING") == ("DREAM", 0)
+    pet.tick_count += 96
+    assert pet.sheet_pose("SLEEPING") == ("DREAM", 12)
+    pet.grab()
+    pet.on_input_activity()
+    assert pet.sheet_pose("IDLE") == ("SETTLE", 23)
+    for _ in range(24):
+        pet.update_animation()
+
+    pet.is_listening_to_music = True
+    pet.active_app_state = "VIBING"
+    pet.sheet_pose("VIBING")
+    start = pet.sprite_start
+    for stroke in range(6):
+        for _ in range(5):
+            pet.update_animation()
+        pet.on_typing_activity()
+        name, frame = pet.sheet_pose("TYPING")
+        assert name == "TYPING_MUSIC" and pet.sprite_start == start
+        assert frame == ((pet.tick_count - start) // 3) % 24
+        if stroke == 0:
+            assert pet.hand_pose(name) == ("KEYS_OUT", 5)
+            for _ in range(2):
+                pet.update_animation()
+        hands = pet.hand_pose(name)
+        assert hands == ("TYPING", pet.sprite_paw * 6)
+        original = pet.sheet_frame(name, frame, 4)
+        strike = pet.sheet_frame(name, frame, 4, hands)
+        assert original.copy(0, 0, 80, 47).toImage() == strike.copy(0, 0, 80, 47).toImage()
+    for tick in range(24):
+        pet.update_animation()
+        if 15 <= tick < 23:
+            assert pet.hand_pose("TYPING_MUSIC") == ("KEYS_OUT", tick-15)
+    assert pet.sheet_pose("VIBING")[0] == "VIBING" and pet.sprite_start == start
+    pet.active_app_state = ""
+    pet.is_listening_to_music = False
+    pet.landing_cushion_frames = 12
+    for index in range(12):
+        assert pet.sheet_pose("IDLE") == ("LAND", index)
+        pet.update_animation()
+    assert pet.sheet_pose("IDLE")[0] == "IDLE"
 
 
 def check_actions(pet):
-    pet.sheet_wave_ready = True
-    pet.sheet_wave_after = 0
-    with patch.object(app.QCursor, "pos", return_value=pet.mapToGlobal(app.QPoint(235, 208))):
-        pet.update_animation()
-        assert pet.sheet_action == "WAVE"
-        pet.on_typing_activity()
-        pet.update_animation()
-        assert pet.sheet_action is None
-        pet.is_typing = False
-        pet.typing_timer = 0
-        for action in ("GROOM", "YAWN"):
-            pet.update_animation()
-            pet.tick_count += 500
-            pet.update_animation()
-            assert pet.sheet_action == action
-            pet.grab()
-            assert pet.sprite_state == action
-            pet.tick_count += 105
+    for key in app.SPRITE_CHARACTERS:
+        pet.settings_window.character_buttons[key].click()
+        brain = pet.behavior
+        center = pet.mapToGlobal(app.QPoint(pet.width()//2, pet.height()//2))
+        with patch.object(app.QCursor, "pos", return_value=center):
             pet.update_animation()
             assert pet.sheet_action is None
+            pet.tick_count += brain.profile.greeting_delay
+            pet.update_animation()
+            assert pet.sheet_action == "WAVE"
+            pet.on_typing_activity()
+            assert pet.sheet_action is None
+            pet.update_animation()
+            assert pet.sprite_state == "TYPING"
+            pet.is_typing = False
+            pet.typing_timer = 0
+
+        with patch.object(app.QCursor, "pos", return_value=center + app.QPoint(400, 0)):
+            for blocker in ("focus", "media", "scroll", "pet", "drag", "stretch", "sleep"):
+                pet.update_animation()
+                assert brain.due > pet.tick_count
+                pet.tick_count = brain.due
+                pet.present_animation()
+                assert pet.sheet_action in app.gestures(key)
+                assert pet.sprite_state == pet.sheet_action
+                if blocker == "focus":
+                    pet.pomo_active = True
+                    pet.pomo_mode = "focus"
+                elif blocker == "media":
+                    pet.active_app_state = "VIBING"
+                elif blocker == "scroll":
+                    pet.on_wheel(1)
+                elif blocker == "pet":
+                    pet.start_purring()
+                elif blocker == "stretch":
+                    pet.trigger_stretch()
+                else:
+                    pet.state = {"drag": "DRAGGED",
+                                 "sleep": "SLEEPING"}[blocker]
+                pet.update_animation()
+                assert pet.sheet_action is None and brain.due is None, (blocker, pet.state, brain.due)
+                pet.tick_count += 2000
+                pet.present_animation()
+                assert pet.sheet_action is None
+                pet.pomo_active = False
+                pet.active_app_state = ""
+                pet.play = app.ParticlePlay()
+                pet._purr_timer.stop()
+                pet.reset_to_idle()
+                pet.state = "IDLE"
 
 
 def check_modes(pet):
@@ -103,9 +221,11 @@ if __name__ == "__main__":
             check_frames(pet)
             check_actions(pet)
             check_modes(pet)
+            for character in app.SPRITE_CHARACTERS:
+                check_motion(pet, character)
             with patch.object(app, "RESOURCE_DIR", folder):
                 assert app.PetWidget.load_atlas() is None
         finally:
             pet.cleanup()
             pet.tray_icon.hide()
-    print("288 frames, gaze, transitions and both renderers passed")
+    print("1192 frames, gaze, transitions and both renderers passed")

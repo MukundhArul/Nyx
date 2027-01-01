@@ -176,7 +176,10 @@ def check():
 
 if __name__ == "__main__":
     qt = app.QApplication([])
+    # Keep gaze identical across wardrobe captures. Gesture tests supply
+    # their own pointer samples in move().
     with (tempfile.TemporaryDirectory() as tmp, patch.object(app.MonitorThread, "start"),
+          patch.object(app.QCursor, "pos", return_value=app.QPoint(0, 0)),
           patch.object(app.PetWidget, "apply_window_flags")):
         app.SETTINGS_FILE = os.path.join(tmp, "settings.json")
         check()

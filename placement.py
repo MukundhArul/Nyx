@@ -18,6 +18,28 @@ def constrain(point, area, scale):
                   max(safe.top(), min(point.y(), safe.bottom())))
 
 
+def desktop_seat(point, area, scale):
+    """Place the sprite's floor (16 grid units below center) above the taskbar."""
+    scale = round(scale)
+    safe = constrain(point, area, scale)
+    if area.height() > 44*scale:
+        safe.setY(area.bottom()+1-16*scale)
+    return safe
+
+
+def window_seat(rect, area, fraction, scale):
+    """Keep the full sprite on the visible section of the top edge."""
+    scale = round(scale)
+    safe = bounds(area, scale)
+    y = rect.top() - 16*scale
+    left = max(safe.left(), rect.left()+20*scale)
+    right = min(safe.right(), rect.right()-20*scale)
+    if left > right or not safe.top() <= y <= safe.bottom():
+        return None
+    x = rect.left() + round(fraction*rect.width())
+    return QPoint(max(left, min(right, x)), y)
+
+
 def remember(point, screen, scale):
     safe = bounds(screen.availableGeometry(), scale)
     return {

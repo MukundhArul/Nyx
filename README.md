@@ -24,7 +24,7 @@ The settings window shows your companion beside a moonlit lake. The preview foll
 - **Wardrobe** shows the actual pixel art for each hat. Select **None** to remove it.
 - **Timers** lets you try a stretch, set water and stretch intervals, configure Pomodoro sessions, and schedule a reminder.
 
-The **Desktop** tab controls always on top, fullscreen hiding, distraction-free mode, returning to the main screen, pinned messages and muting sounds. Start and stop focus sessions under **Timers**. Changes appear immediately in the companion's right-click menu and tray.
+The **Desktop** tab controls edge sitting, always on top, fullscreen hiding, distraction-free mode, returning to the main screen, pinned messages and muting sounds. Start and stop focus sessions under **Timers**. Changes appear immediately in the companion's right-click menu and tray.
 
 Use **Ctrl+1** for Wardrobe, **Ctrl+2** for Appearance, **Ctrl+3** for Timers, **Ctrl+4** for Desktop and **Ctrl+5** for Reminders. Move with **Tab** or **Shift+Tab**, use arrow keys to switch renderers and companions, press **Space** to select and **Esc** to close Settings.
 
@@ -42,13 +42,43 @@ Open **Settings → Reminders** or choose **Manage reminders** from the tray or 
 
 ![Nyx following the pointer, yawning, grooming, waving and listening to music](sprites/preview.gif)
 
-Move the pointer near the resting cat for a wave. Move away and wait six seconds before trying again. During longer idle periods, Nyx alternates between washing a paw and yawning.
+Nyx takes longer pauses between gestures and likes washing a paw. Let the pointer linger near the resting cat for a wave. Move away before approaching again. Both cats take a break between greetings.
 
 ### Billy
 
 ![Billy the orange tabby waving, typing, sleeping and wearing headphones](sprites/billy-preview.gif)
 
-Billy has a keycap coat, orange stripes and dark sunglasses. Watch the reflections follow your cursor. He puts the shades away when he purrs, grooms, yawns or sleeps. Try typing while music plays to see him tap the keys in his violet headphones.
+Billy has a keycap coat, orange stripes and dark sunglasses. Watch the reflections follow your cursor. He puts the shades away when he purrs, grooms, yawns or sleeps. Billy looks around more often and waves sooner than Nyx. His striped tail curls as he settles into a nap. Type while music plays and his paws follow your keystrokes while he keeps bobbing in his violet headphones.
+
+### Personality animations
+
+![Nyx and Billy showing their new gestures side by side](sprites/gestures.gif)
+
+Watch for ear flicks, curious head tilts, slow blinks, occasional sneezes and a tucked-paw loaf pose. Nyx curls her tail around her paws. Billy nudges his sunglasses back up. After four sleeping cycles, Nyx dreams of a crescent moon and Billy dreams of a fish. Move the mouse to wake them.
+
+### How the cats choose what to do
+
+In the development build, [the sprite behavior engine](behavior.py) varies the pauses and avoids repeating the same gesture. Petting makes grooming more likely, recent typing gives you extra quiet time, and the cats yawn more often late at night or as they get sleepy. These reactions use temporary in-memory state.
+
+Typing, scrolling, dragging, petting, media playback, and stretches take priority. Spontaneous gestures pause during Pomodoro focus periods and resume on a fresh schedule during breaks. Particle Generator keeps its own reactions.
+
+### Interactive petting
+
+![Nyx and Billy reacting to forehead rubs, chin scratches and nose boops](sprites/petting.gif)
+
+With a resting sprite companion, move the pointer back and forth over the forehead or just under the chin. Leave the mouse button up. Keep stroking to sustain the reaction, then pause to let the cat settle. Click the nose for a quick boop. Nyx blinks and flashes a pink nose, while Billy's shades bounce up to reveal his eyes.
+
+Toggle **Interactive petting** under **Settings → Appearance** or **Tray → Reactions**. Ordinary clicks still trigger purring and dragging still moves the cat with this option off.
+
+## Edge sitting
+
+![Side-by-side preview of Nyx and Billy sitting on moving window edges](sprites/perch.gif)
+
+In the development build, drag either sprite until its paws are near the top of a window, then release. The cat follows that window as it moves or resizes, keeping its relative position across the top. Leave enough room above the window for the cat. The preview compares both cats on illustrative ledges. Only your selected companion appears on the desktop.
+
+- Drop near the bottom of a display or choose **Sit at bottom of desktop** from the tray to sit above the taskbar.
+- Drag away to detach. Hold **Shift** when releasing to skip snapping. Turn snapping off under **Settings → Desktop → Edge sitting**.
+- If the window closes, minimizes, maximizes or loses its headroom, the cat settles at the bottom of the desktop. Restarting restores a desktop seat. Window attachments last only for the current session.
 
 ## Wardrobe
 
@@ -123,14 +153,16 @@ A successful build writes `dist\Nyx.exe` and `dist\Nyx.exe.sha256`. The script v
 
 ## Sprite sheets
 
-Each row holds one animation with 12 transparent **80 × 80** frames. Its JSON entry defines frame durations in milliseconds, head positions, and eye offsets. All characters share the same floor anchor. Nyx uses another available sheet if the selected sheet is unavailable, then falls back to Particle Generator if no valid sheets remain.
+Each row holds one animation with transparent **80 × 80** frames. Its JSON entry defines frame durations in milliseconds, head positions, and eye offsets. All characters share the same floor anchor. Nyx uses another available sheet if the selected sheet is unavailable, then falls back to Particle Generator if no valid sheets remain.
+
+The development build preserves the original resting poses of both Nyx and Billy. Each of the 23 main animations now has 24 frames. Three additional rows handle curling up and waking in reverse, landing, and moving the keyboard. Typing can change the paws without restarting the music beat.
 
 | Character | Animations | Frames | Assets | Regenerate |
 |---|---:|---:|---|---|
-| Nyx | 12 | 144 | [Sheet](sprites/nyx.png) · [Metadata](sprites/nyx.json) · [Poses](sprites/poses.png) | `node sprites/draw.cjs` |
-| Billy | 12 | 144 | [Sheet](sprites/billy.png) · [Metadata](sprites/billy.json) | `python sprites/billy.py` (requires Pillow) |
+| Nyx | 23 + 3 transitions | 596 | [Sheet](sprites/nyx.png) · [Metadata](sprites/nyx.json) · [Poses](sprites/poses.png) | `node sprites/draw.cjs` |
+| Billy | 23 + 3 transitions | 596 | [Sheet](sprites/billy.png) · [Metadata](sprites/billy.json) | `python sprites/billy.py` (requires Pillow) |
 
-Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx and exports the sheets, metadata, poses, and previews. Rebuild the executable after changing bundled sprites.
+Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx and exports the sheets, metadata, poses, and previews. Run `python sprites/gestures.py` after regenerating both sheets to refresh the side-by-side previews. Rebuild the executable after changing bundled sprites.
 
 ## How it works
 

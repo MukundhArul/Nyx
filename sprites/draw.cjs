@@ -6,12 +6,31 @@ const name='nyx'
 const colors=('000000 08080c 0f0f14 19191f 24242e 31313c 454450 555360 '+
  '42363d 634f51 896d6d 987c77 407050 79b879 b3e69c efffe4 '+
  '862d49 e15362 ff8c83 ffd18c 7edbd1 939bb9 c7d2e3 182231 e4e5ef').split(' ').map(s=>Buffer.from(s,'hex'))
-const size=80,count=12
-const states=['IDLE','PURRING','TYPING','SLEEPING','VIBING','WATCHING','DRAGGED','STRETCHING','TYPING_MUSIC','YAWN','GROOM','WAVE']
-const timing=[[440,260,240,260,260,220,90,110,80,240,280,400],160,80,360,120,240,100,60,80,
- [140,120,110,100,110,160,230,150,120,110,150,190],
- [160,120,110,130,160,120,130,150,110,120,140,160],
- [90,80,80,100,100,110,100,110,90,90,90,100]]
+const size=80,count=24
+const states=['IDLE','PURRING','TYPING','SLEEPING','VIBING','WATCHING','DRAGGED','STRETCHING',
+ 'TYPING_MUSIC','YAWN','GROOM','WAVE','SETTLE','LAND','KEYS_OUT',
+ 'EAR_FLICK','TILT','BLINK','SNEEZE','LOAF','DREAM','CUDDLE','RUB','CHIN','BOOP','PERCH']
+// One tick is 20 ms. Hold the apex of a gesture, spend fewer ticks in transit.
+const timing=[
+ [240,200,160,120,100,80,80,80,100,120,160,160,60,40,60,40,60,100,160,180,200,200,200,240],
+ 80,40,180,60,120,40,
+ [100,80,60,40,40,40,40,40,60,80,120,200,200,120,80,60,40,40,40,40,40,60,80,100],
+ 60,
+ [100,80,60,60,60,60,60,60,80,100,120,160,140,100,80,60,60,60,60,60,60,80,100,120],
+ [100,80,60,40,40,40,60,60,80,100,80,60,60,80,100,80,60,60,40,40,40,60,80,100],
+ [80,60,40,40,40,40,40,40,60,60,60,60,60,60,60,60,40,40,40,40,40,40,60,80],
+ 40,20,20,
+ 40,60,60,
+ [80,80,80,80,60,60,80,80,100,120,60,40,40,40,40,60,60,60,60,60,60,80,80,100],
+ [80,60,60,60,60,60,60,80,120,180,200,220,220,200,180,120,80,60,60,60,60,60,60,80],
+ 160,100,60,60,40,120]
+const lengths=states.map((name,m)=>m===13?12:m===14?8:count)
+const ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
+const mix=(a,b,t)=>Math.round(a+(b-a)*t)
+function curve(keys,u){
+ const pos=u*(keys.length-1),k=Math.floor(pos)
+ return mix(keys[k],keys[Math.min(k+1,keys.length-1)],pos-k)
+}
 const heads=states.map(()=>[])
 const eyes=states.map(()=>[])
 // Nine matching pupil tiles, indexed top-left to bottom-right. Each eye
@@ -31,11 +50,20 @@ function gaze(direction,wide){
 const looks=Array.from({length:18},(_,i)=>gaze(i%9,i>=9))
 function draw(m,i){
  const p=Buffer.alloc(size*size)
- let ox=0,oy=0
+ let ox=0,oy=0,lower=0,keyboard=false
+ const action=states[m],dream=action==='DREAM',sneeze=action==='SNEEZE'
+ const blink=action==='BLINK',flick=action==='EAR_FLICK'
+ const hold=ease(i/8)*ease((23-i)/8)
+ const slope=action==='TILT'?Math.round(3*hold):0
+ const loaf=action==='LOAF'?hold:0,curl=action==='CUDDLE'?ease(i/10)*ease((23-i)/10):0
+ const tilted=slope?Buffer.alloc(size*size):null
+ let layer=p
  function bar(x,y,w,h,c){
   x+=ox;y+=oy
+  if(lower)y+=Math.round(lower*(74-y)/45)
+  if(keyboard){if(y>=76)return;h=Math.min(h,76-y)}
   if(x<0||y<0||x+w>size||y+h>size)throw Error([m,i,x,y,w,h])
-  for(let j=y;j<y+h;j++)p.fill(c,j*size+x,j*size+x+w)
+  for(let j=y;j<y+h;j++)layer.fill(c,j*size+x,j*size+x+w)
  }
  function tile(x,y,rows){
   for(let [r,row] of rows.entries())for(let [k,a] of [...row].entries())
@@ -70,39 +98,91 @@ function draw(m,i){
   }
   for(let [d,l,col] of [[0,0,1],[0,1,3],[1,2,4],[-1,2,2]])
    for(let [x,y] of pts)oval(x+d,y,r-l,r-l,col)
-  for(let [x,y] of pts.slice(30))bar(x+2,y-1,1,2,5)
+  if(curl&&c[0]<b[0]-20){
+   for(let [x,y] of pts.slice(24))bar(x,y-3,2,1,5)
+  }else for(let [x,y] of pts.slice(30))bar(x+2,y-1,1,2,5)
   let [x,y]=c;bar(x,y-2,3,1,6)
  }
- const nap=m==3,drag=m==6,stretch=m==7,music=m==4||m==8,type=m==2||m==8
- const t=i*Math.PI/6,s=Math.round(3*Math.sin(t)),b=Math.round(Math.cos(t))
- const bend=stretch?Math.min(5,i,11-i):0
+ const settle=m===12,land=m===13,keysOut=m===14
+ const u=i/(lengths[m]-1),fold=settle?ease((u-.10)/.78):0
+ const nap=m==3||dream,drag=m==6,stretch=m==7,music=m==4||m==8,type=m==2||m==8||keysOut
+ const perch=action==='PERCH'
+ const peek=perch?ease(i/8)*ease((23-i)/8):0
+ const rub=action==='RUB',chin=action==='CHIN',boop=action==='BOOP'
+ const stroke=hold*Math.sin(i*Math.PI/4)
+ const t=i*2*Math.PI/count,phase=rub||chin?stroke*.8:m>=9?u*Math.PI*2:t
+ const s=Math.round(3*Math.sin(phase)),b=Math.round(Math.cos(phase))
+ const reach=stretch?ease((1-Math.cos(t))*.5):0
+ const bend=Math.round(5*reach)
  const yawn=m==9,wash=m==10,wave=m==11
- const lift=[0,3,9,17,24,27,27,26,21,13,5,0][i]
- const gape=yawn?[0,0,1,2,3,4,4,3,2,1,0,0][i]:0
- const lean=wash?[0,1,3,5,5,4,5,5,4,2,1,0][i]:0
- const hx=31+(m==4?s:m==1?Math.sign(s):0)-(nap?5:2*bend)-lean+(wave?Math.floor(lift/9):0)
- const hy=nap?38+b:drag?2:stretch?6+6*bend:music?6+2*Math.round(Math.cos(2*t)):5+(m==1?i%2:b)+lean*2-gape+(type?i%3===0?2:0:0)
+ const lift=curve([0,1,6,13,21,26,27,27,27,26,22,14,6,1,0],u)
+ const gape=yawn?curve([0,0,1,2,3,4,4,4,3,2,1,0,0],u):0
+ const lean=wash?curve([0,1,3,5,5,4,3,4,5,4,2,1,0],u):0
+ let hx=31+(music?s:m==1?Math.sign(s):0)-(nap?5:mix(0,5,fold)+mix(0,10,reach))-lean+(wave?Math.round(lift/10):0)
+ let hy=5+b+lean*2-gape
+ if(nap)hy=38+b
+ if(settle)hy=mix(6,39,fold)
+ if(land)hy=[3,4,6,9,11,10,8,6,5,5,6,6][i]
+ if(drag)hy=2+Math.round(Math.sin(t))
+ if(stretch)hy=mix(6,36,reach)
+ if(music)hy=6+Math.round(2*Math.cos(2*t))
+ if(m===2)hy=6+Math.round(Math.cos(2*t))
+ if(m===1)hy=5+Math.round(Math.cos(t*2))
+ if(keysOut)hy=6
+ if(slope){hx+=slope;hy+=Math.round(hold*2)}
+ if(loaf){hy=mix(6,25,loaf)+Math.round(loaf*Math.sin(phase));hx-=Math.round(2*loaf)}
+ if(curl){hy+=Math.round(5*curl);hx+=Math.round(2*curl)}
+ if(blink)hy+=Math.round(4*hold)
+ if(sneeze){
+  hy=[6,6,5,4,4,5,5,4,3,2,2,4,9,14,16,14,11,8,6,5,5,6,6,6][i]
+  hx-=curve([0,0,0,0,0,0,2,4,2,0,0,0],u)
+ }
+ if(rub){
+  hx+=Math.round(3*stroke)
+  hy=6+Math.round(hold*(2+Math.cos(i*Math.PI/2)))
+ }
+ if(chin){
+  hx+=Math.round(stroke)
+  hy=6-Math.round(hold*4+stroke)
+ }
+ if(boop){
+  hy=curve([6,3,2,4,8,9,8,6,5,5,6,6],u)
+  hx+=curve([0,1,2,2,1,0,0,0,0],u)
+ }
+ if(perch){
+  hx+=Math.round(2*Math.sin(phase)*peek)
+  hy=6+Math.round(peek*(7+Math.cos(phase*2)))
+ }
  heads[m].push([hx,hy])
  function paw(x,y){
   tile(x-5,y-5,['...11111...','..1455541..','.145334441.','14334222431','13252414231','12242313221','.111111111.'])
  }
- if(nap){
+ if(nap||fold===1){
   oval(44,57,28,16-b,1);oval(44,57,26,15-b,4);oval(43,59,26,13-b,3)
   poly(5,39,43,52,42,62,46,67,51,57,46,48,45)
   poly(2,34,52,51,48,60,54,50,54,45,63,62,62,60,69,36,71)
-  oval(23,68,10,6,2);paw(18,73);paw(29,74)
+  oval(23,68,10,6,2);paw(18,73-(dream?curve([0,0,0,2,0,3,0,0,0,0,0,0],u):0));paw(29,74)
  }else if(drag){
-  arc([39,60],[64,74],[58+s,47+b],4)
+  arc([39,60],[64+b,74],[58+Math.round(4*Math.sin(t-.6)),47+b],4)
   oval(32,43,13,21,1);oval(32,43,12,20,3);oval(30,43,10,19,2)
   poly(4,39,30,44,39,41,48,39,45,40,38,34,42)
   poly(3,21,34,31,41,27,40,31,45,25,41)
   for(let d of [-1,1]){
-   let x=32+7*d,y=70+s*d
+   let x=32+7*d+Math.round(2*Math.sin(t-.3)),y=70+s*d
    bar(x-4,53,9,y-53,1);bar(x-3,53,7,y-53,3);bar(x-3,53,5,y-53,2)
-   paw(x,y);paw(32+d*10,48-d*s)
+   paw(x,y);paw(32+d*10+Math.round(Math.sin(t+.6)),48-d*s)
   }
  }else{
-  arc([47,69],[73+b,59+(music?s:0)],[59+s+(wave?3:0),45-3*b-bend*3+(music?2*s:0)-gape],5)
+  const tuck=settle?ease((u-.32)/.68):0
+  const tailX=settle?59:s+59+Math.round(5*peek)+(wave?Math.round(lift/9):0)
+  const tailY=settle?42:45-3*b-Math.round(reach*15+peek*12)+(music?2*s:0)-gape
+  if(!tuck&&!curl)arc([47,69],[73+b,59+(music?s:0)],[tailX,tailY],5)
+  // The back widens into the curled sleeping silhouette as the shoulders drop.
+  if(fold>0){
+   const cx=mix(37,44,fold),r=mix(19,28,fold)
+   oval(cx,57,r,16,1);oval(cx,57,r-2,15,4);oval(cx-1,59,r-2,13,3)
+  }
+  lower=mix(0,24,fold)+mix(0,18,loaf)
   // Haunches and side light along the back.
   poly(1,19,33,40,30,48,37,53,44,56,53,57,65,54,72,50,74,21,74,16,64,16,57,20,49)
   poly(3,33,32,42,34,49,40,54,51,56,59,53,71,47,72,40,65)
@@ -114,7 +194,7 @@ function draw(m,i){
   poly(2,21,50,26,56,29,73,21,72,17,64,17,58)
   poly(4,21,53,19,61,20,66,17,63,18,57)
   tile(49,52,['.34...','..45..','...56.','....5.'])
-  paw(43,72)
+  if(!lower)paw(43,72)
   // Breast and throat tufts.
   poly(1,20,29+bend,28,28+bend,39,29+bend,41,30+bend,46,39,43,50,38,57,24,56,18,49,16,41)
   poly(2,21,30+bend,36,29+bend,39,30+bend,45,39,40,49,32,56,23,53,17,42)
@@ -124,7 +204,11 @@ function draw(m,i){
   poly(5,43,34,45,37,44,41,42,44,43,39)
   poly(3,22,34,28,35,32,38,38,34,33,40,27,37,28,39)
   tile(26,42,['....33','...33.','.33...','..3...'])
-  if(type){
+  lower=0
+  const release=keysOut?ease(u):0
+  if(type&&release<1){
+   keyboard=true
+   oy=Math.round(12*release)
    poly(1,11,64,51,64,56,72,55,76,7,76,6,72)
    poly(5,11,65,51,65,55,73,7,73)
    for(let j=0;j<3;j++)for(let k=0;k<10;k++){
@@ -133,23 +217,42 @@ function draw(m,i){
    }
    bar(23,71,16,2,22)
    // Key travel and a short mint flash at contact.
-   for(let d of [-1,1])if(d*Math.cos(2*t)>.4){
+   for(let d of [-1,1])if(!keysOut&&d*Math.cos(2*t)>.6){
     let x=d<0?22:38
     bar(x,68,3,2,1);bar(x,69,3,1,20)
     if(i%3===0)bar(x,73,3,1,20)
    }
+   oy=0;keyboard=false
   }
   for(let d of [-1,1]){
-   let x=31+d*4-(bend*2),y=type?62+4*d*Math.round(Math.cos(t*2)):74
-   if(type)x+=d*2+Math.sign(s)
+   let x=mix(31+d*4-Math.round(10*reach),d<0?18:29,fold)
+   let y=type?mix(62+(keysOut?0:Math.round(4*d*Math.cos(t*2))),74,release):74
+   if(type)x+=mix(d*2,0,release)
+   if(perch){
+    x+=Math.round(3*d*peek)
+    y-=Math.round(peek*Math.max(0,d*Math.sin(phase*2))*3)
+   }
+   if(rub)y-=Math.round(hold*2+2*d*stroke)
    if(m==1)y-=Math.max(0,d*s)
    if((wave||wash)&&d<0&&lift){
     // A bent elbow supports the raised paw as it swings across the cheek.
-    let px=wave?27-Math.round(lift*.5)+[0,0,0,0,-3,2,4,-2,-4,0,0,0][i]:27-lean
+    let px=wave?27-Math.round(lift*.5)+curve([0,0,0,0,-3,2,4,-2,-4,0,0,0],u):27-lean
     let py=74-lift-(wash?Math.round(lift*.45):0)
     arc([24,47],[19,69-lift/4],[px,py-2],5)
     paw(px,py)
     if(wave&&lift>=21)tile(px-4,py-6,['.88.8.88.','.99.9.99.','...888...','..89998..','..89998..','...888...'])
+    continue
+   }
+   if(loaf){
+    const a=mix(d<0?24:37,31,loaf)
+    arc([a,mix(47,64,loaf)],[a,62],[mix(x,31,loaf),70],4)
+    paw(mix(x,31,loaf),74)
+    continue
+   }
+   if(fold>0){
+    const a=mix(d<0?24:37,x,fold)
+    arc([a,47+Math.round(fold*17)],[a,62],[x,70],4)
+    paw(x,d<0&&fold>.7?73:74)
     continue
    }
    let a=d<0?24:37
@@ -161,7 +264,13 @@ function draw(m,i){
    paw(x,y)
   }
  }
- ox=hx;oy=hy
+ if(loaf){
+  const r=mix(1,22,loaf)
+  oval(35,68,r,7,1);oval(35,68,r-1,6,3)
+  oval(32,66,Math.max(0,r-5),5,2)
+  if(loaf>.7)tile(45,66,['...4554','..454..','.44....','4......'])
+ }
+ ox=hx;oy=hy;if(slope)layer=tilted
  if(music){
   for(let y=-4;y<=13;y++)for(let x=-17;x<=17;x++){
    let r=Math.round(Math.hypot(x,y-13))
@@ -189,8 +298,8 @@ function draw(m,i){
  tile(-7,13,['...3.......3..','..45......345.','.3465.....4653','..43...3...43.','.......3......'])
  tile(-3,22,['..3..3.','...3...','..5665.','..345..','...4...','..313..','.33.33.'])
  // A quick ear flick, local to the ear so hats stay registered.
- if((m===0||nap||m===5)&&i>=2&&i<=4){
-  const n=i===3?3:1
+ if((m===0||nap||m===5||perch)&&i>=4&&i<=8){
+  const n=[1,2,3,2,1][i-4]
   for(let y=0;y<8;y++){
    let k=(hy+y)*size+hx-14,delta=Math.round(n*(8-y)/8)
    const edge=k+4+y
@@ -198,17 +307,45 @@ function draw(m,i){
    p.fill(y<6?1:2,edge-delta,edge)
   }
  }
- const shut=nap||bend>2||gape>0||lean>=3||m===0&&i===7
- const smile=m===1||m===4&&i>=4&&i<=7
- const half=m===0&&(i===6||i===8)||yawn&&(i===1||i===10)
- const top=16+(type?1:0)
- eyes[m].push(shut||smile||half?null:top)
+ if(flick){
+  // A quick double swivel, led by the ear nearest the sound.
+  for(const d of [-1,1]){
+   const n=curve(d<0?[0,1,4,2,0,0,0,0,2,0,0,0]:[0,0,0,0,1,3,1,0,0,1,0,0],u)
+   for(let y=0;y<10&&n;y++){
+    const delta=Math.round(n*(10-y)/10)
+    for(let x=14;x>=6;x--){
+     const k=(hy+y)*size+hx+d*x
+     p[k+d*delta]=p[k]
+     if(x<6+delta)p[k]=y<7?0:2
+    }
+   }
+  }
+ }
+ const soft=blink||loaf>0||curl>0
+ const affection=(rub||chin)&&i>=4&&i<=19
+ const shut=perch&&i===16||boop&&i>=2&&i<=6||soft&&i>=8&&i<=15||sneeze&&i>=10&&i<=16||nap||fold>.18||bend>2||gape>0||lean>=3||m===0&&i===14||m===5&&i===19
+ const smile=affection||boop&&i>=15&&i<=19||m===1||music&&i>=9&&i<=13
+ const half=perch&&(i===15||i===17)||(rub||chin)&&i>=2&&i<=21||soft&&i>=5&&i<=18||sneeze&&i>=7&&i<=18||m===0&&i>=12&&i<=16||m===5&&(i===18||i===20)||
+            yawn&&(i===2||i===21)||settle&&i>=2||land&&i>=3&&i<=5
+ const top=16+(type?1:0)+Math.round(peek)
+ eyes[m].push(shut||smile||half||slope?null:top)
  for(let d of [-1,1]){
   let a=d*6-3
   if(shut)tile(a,19,['11...11','.11111.','..555..'])
   else if(smile)tile(a,18,['..555..','.11111.','11...11','3.....3'])
   else if(half)tile(a,19,['1111111','.cdddc.','..111..'])
   else tile(a,top,looks[(m===5?9:0)+4])
+ }
+ if(affection){
+  for(const x of [-10,7])tile(x,23,['898','999'])
+  if(chin){
+   tile(-4,26,['..11.11..','.1..1..1.','...ggg...','...hhh...','....i....'])
+   tile(-5,32,['..54..45..','...4544...','....44....'])
+  }
+ }
+ if(boop&&i>=2&&i<=14){
+  tile(-1,24,['ihi','.h.'])
+  if(i>=8&&i<=13)tile(-2,27,['.111.','1...1','.111.'])
  }
  if(gape){
   oval(0,26+gape,4,gape+2,2)
@@ -217,21 +354,66 @@ function draw(m,i){
   bar(-1,26+2*gape,3,1,17)
   if(gape>=3){bar(-2,27,1,2,22);bar(2,27,1,2,22)}
  }
- if(wash&&lean>=4){
-  if(i===4||i===7)tile(-3,28,['hhh','hih','.h.'])
-  else if(i===5||i===6) paw(-6,24+(i-5)*3)
- }
+ if(wash&&(i===7||i===16))tile(-3,28,['hhh','hih','.h.'])
+ if(wash&&lift>=22)paw(-4,curve([29,24,20,23,28,30,24,21,25,29],(i-7)/10))
  if(music)for(let a of [-18,12])tile(a,13,['..111..','.1ihi1.','1ihhhg1','1ihggg1','1ihg1g1','1ihg1g1','1ihg1g1','1ihggg1','1hhggg1','.1ggg1.','..111..'])
+ // Two integer shears keep every source pixel connected, with no filtering.
+ if(slope){
+  layer=p
+  for(let y=0;y<=32;y++)for(let x=-15;x<=15;x++){
+   const color=tilted[(hy+y)*size+hx+x]
+   if(color){
+    const dx=x+Math.round(slope*(21-y)/15)
+    bar(dx,y+Math.round(slope*dx/14),1,1,color)
+   }
+  }
+ }
  ox=oy=0
+ if(curl){
+  arc([47,69],[mix(73+b,74,curl),mix(59,75,curl)],
+      [curve([59+s,65,68,66,59,47,34,22,17],curl),mix(45-3*b,69,ease(curl*2))],5)
+ }
+ if(sneeze&&i>=12&&i<=17){
+  const k=i-12
+  for(const [x,y] of [[19-2*k,38+k],[22-2*k,43+2*k],[24-k,44+3*k]])
+   tile(x,y,k<4?['.m','m.']:['l'])
+ }
+ if(settle&&u>.32){
+  const wrap=ease((u-.32)/.68)
+  arc([mix(47,65,wrap),mix(69,56,wrap)],[mix(74,72,wrap),mix(59,74,wrap)],
+      [curve([59,63,67,69,68,65,60,53,45,38,34],wrap),mix(42,70,ease(wrap*1.45))],5)
+ }
  if(nap){
   arc([65,56],[72,74],[34+s,69+b],5)
-  tile(45+Math.floor(i/2),27-2*i,['kkkkk','...k.','..k..','.k...','kkkkk'])
+  if(dream&&i>0&&i<23){
+   const h=ease(i/5)*ease((23-i)/5),x=52+s,y=25+b
+   oval(38,36,1,1,22)
+   if(h>.25)oval(42,32,2,2,22)
+   oval(x,y,mix(1,13,h),mix(1,10,h),22)
+   oval(x,y,mix(0,12,h),mix(0,9,h),23)
+   if(h>.8){
+    tile(x-6,y-5,['...jj....','..jj.....','.jjj.....','jjj......','jjj......','jjjj....j','.jjjjjjj.','..jjjjj..','....jj...'])
+    tile(x+3,y-5,['..k..','..k..','kkkkk','..k..','..k..'])
+    if(i%6<3)bar(x+5,y+3,1,1,15)
+   }
+  }
+  if(!dream&&i>=2&&i<=21)tile(45+Math.floor(i/4),30-i,i<5||i>18?['kkk','.k.','kkk']:['kkkkk','...k.','..k..','.k...','kkkkk'])
  }
- if(wave&&i>=4&&i<=7)tile(6,32-i,['..j..','..j..','jjjjj','..j..','..j..'])
- if(music&&i>=3&&i<=9)tile(5,34-2*i,['..jjj','..j.j','..j..','jjj..','jj...'])
- if(m==1&&i>=4&&i<=9)tile(9,33-2*i,['h.h','hhh','.h.'])
- if(m==1)tile(48+Math.round(i/4),26-2*i,['.hh.hh.','hihhhhh','hhhhhhh','.hhhhh.','..hhh..','...h...'])
- if(music)tile(55+s,26-2*i,['..kkk','..k.k','..k..','..k..','kkk..','kk...'])
+ if(wave&&i>=8&&i<=15)tile(5,32-Math.floor(i/2),['..j..','..j..','jjjjj','..j..','..j..'])
+ if(music&&i>=6&&i<=18)tile(5,34-i,['..jjj','..j.j','..j..','jjj..','jj...'])
+ if(m==1&&i>=8&&i<=18)tile(9,33-i,['h.h','hhh','.h.'])
+ if(m==1&&i>=1&&i<=22)tile(49+Math.round(i/8),27-i,i<4||i>19?['h.h','hhh','.h.']:['.hh.hh.','hihhhhh','hhhhhhh','.hhhhh.','..hhh..','...h...'])
+ if(music&&i>=1&&i<=22)tile(55+s,26-i,['..kkk','..k.k','..k..','..k..','kkk..','kk...'])
+ if(affection){
+  const y=15+Math.round(stroke*2)
+  tile(chin?8:50,y,['.hh.hh.','hihhhhh','hhhhhhh','.hhhhh.','..hhh..','...h...'])
+  if(rub&&stroke>0)tile(8,24-Math.round(3*stroke),['h.h','hhh','.h.'])
+ }
+ if(boop&&i>=2&&i<=12){
+  const k=i-2
+  tile(11-k,26-k,k<7?['..j..','..j..','jjmjj','..j..','..j..']:['.j.','jjj','.j.'])
+  tile(47+k,31-k,['.k.','kmk','.k.'])
+ }
  return p
 }
 function chunk(name,data){
@@ -248,7 +430,7 @@ function png(name,w,h,data){
  if(name)fs.writeFileSync(name,encoded)
  return encoded
 }
-const rows=states.map((_,m)=>Array.from({length:count},(_,i)=>draw(m,i)))
+const rows=states.map((_,m)=>Array.from({length:lengths[m]},(_,i)=>draw(m,i)))
 function montage(grid,scale,bg=0){
  const w=grid[0].length*80*scale,h=grid.length*80*scale,out=Buffer.alloc(w*h,bg)
  grid.forEach((row,r)=>row.forEach((frame,c)=>frame.forEach((v,i)=>{
@@ -261,9 +443,9 @@ function montage(grid,scale,bg=0){
  return [w,h,out]
 }
 png(name+'.png',...montage(rows,1))
-const poses=[rows.slice(0,3).map(r=>r[0]),rows.slice(3,6).map(r=>r[2]),rows.slice(6,9).map(r=>r[4]),rows.slice(9).map(r=>r[6])]
+const poses=[rows.slice(0,3).map(r=>r[0]),rows.slice(3,6).map(r=>r[4]),rows.slice(6,9).map(r=>r[8]),rows.slice(9,12).map(r=>r[12])]
 png('poses.png',...montage(poses,4,24))
-fs.writeFileSync(name+'.json',JSON.stringify({image:name+'.png',frameWidth:80,frameHeight:80,anchor:[40,76],gaze:looks.map(mask=>png(null,mask[0].length,mask.length,Buffer.from([...mask.join('')].map(v=>parseInt(v,16)))).toString('base64')),animations:Object.fromEntries(states.map((name,m)=>[name,{row:m,head:heads[m],eyes:eyes[m],loop:m<9,durationsMs:rows[m].map((_,i)=>timing[m][i]||timing[m])}]))},null,2))
+fs.writeFileSync(name+'.json',JSON.stringify({image:name+'.png',frameWidth:80,frameHeight:80,anchor:[40,76],gaze:looks.map(mask=>png(null,mask[0].length,mask.length,Buffer.from([...mask.join('')].map(v=>parseInt(v,16)))).toString('base64')),animations:Object.fromEntries(states.map((name,m)=>[name,{row:m,head:heads[m],eyes:eyes[m],loop:m<9||name==="PERCH",durationsMs:rows[m].map((_,i)=>timing[m][i]||timing[m])}]))},null,2))
 
 // Animated proof on a lavender background. GIF delay units are hundredths.
 function word(v){return [v&255,v>>8]}

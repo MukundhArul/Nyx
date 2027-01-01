@@ -72,7 +72,7 @@ To repeat from source, install `psutil` in the development environment and run `
 
 ## Seventh pass · Windows CI and release validation
 
-Run `python tools/verify.py --build` using the [build environment](README.md#test-and-package-a-windows-executable). Each test script runs in a separate process so the native Windows fullscreen test and offscreen keyboard tests can use different Qt backends. The renderer checks cover 288 frames, nine gaze directions, closed eyes, transitions, both renderers and all three sizes.
+Run `python tools/verify.py --build` using the [build environment](README.md#test-and-package-a-windows-executable). Each test script runs in a separate process so the native Windows fullscreen test and offscreen keyboard tests can use different Qt backends. The renderer checks cover 1,192 frames, nine gaze directions, closed eyes, transitions, both renderers and all three sizes.
 
 The build checks the Windows x64 GUI header and compares embedded assets byte for byte with the source. It launches the packaged executable with a restricted PATH, no adjacent source or sprites and a 45-second timeout. The `--smoke-test` mode skips global input hooks, uses temporary settings, opens Settings, exercises both cats and Particle Generator and exits. Normal startup still uses the user's profile and input hooks.
 
@@ -82,6 +82,26 @@ The build checks the Windows x64 GUI header and compares embedded assets byte fo
 2. Push a new version tag in the form `vMAJOR.MINOR.PATCH` on that commit. The tag run builds from a clean checkout. Only the draft job has release write permission. It checks the tag target, downloaded executable and checksum against the validated build, then creates a draft with generated notes. Existing releases and drafts block duplicate creation.
 3. Review the draft's notes, migration instructions and both assets. Compare `(Get-FileHash .\Nyx.exe -Algorithm SHA256).Hash` with the first field of `Nyx.exe.sha256`. Publish manually when ready. The checksum checks file integrity and does not provide publisher identity.
 4. If validation fails, inspect the failing step. Rerun the same revision for infrastructure errors. For code fixes, use a new tag. If an upload was interrupted, inspect the existing draft before retrying. Keep the previous public release available until the replacement is verified.
+
+## Phase 9A · Sprite behavior
+
+The scheduler uses the existing simulation clock and cursor sample. Nyx pauses 8–13 seconds between idle gestures and Billy pauses 5–9 seconds. A greeting requires a short hover, then a departure and a cooldown. User input cancels pending gestures. No behavior history is saved.
+
+Run `python tests/test_behavior.py` to simulate an hour of browsing for each cat and check gesture selection, interruptions, and greeting timing. The renderer tests exercise both profiles against the actual sprite sheets.
+
+## Phase 9B · Personality animations
+
+Each cat has seven new 24-frame rows. Idle gestures start and end in the original resting pose. Dream sequences join the sleeping loop at its first frame, leaving the wake-up logic and low-frequency sleep timer intact. The renderer tests compare the endpoints of every new row against the corresponding base pose. Sneezes have a separate 90–180 second cooldown.
+
+## Phase 9C · Interactive petting
+
+The sprite renderer maps the pointer to the current frame’s head coordinates at all three desktop sizes. Side-to-side travel must reverse within the forehead or chin region. Only pointer motion counts. A nose click is confirmed on release after drag detection. Continued strokes sustain frames 8–15, with separate entrance and recovery frames. The gesture detector keeps no cursor trail.
+
+## Phase 10 · Desktop and window edges
+
+Sprite drops use Qt logical coordinates. The Windows adapter queries visible frame bounds only on a potential window drop and follows the chosen handle and process while attached. It converts physical offsets relative to each monitor origin. The saved position contains the display, normalized coordinates and a bottom-edge flag. Closing a window or losing usable space triggers a desktop landing.
+
+Run `python tests/test_placement.py` to check mixed-scale geometry, a native test window, desktop recovery, and tray controls.
 
 ## Reference points
 
