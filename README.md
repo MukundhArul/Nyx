@@ -2,17 +2,27 @@
 
 A pixel-art desktop companion for Windows. Choose Nyx the black cat or Billy the orange tabby. Both cats follow your cursor, react to typing and music, and keep you company during focus sessions.
 
-[Quick start](#quick-start) · [Settings](#settings) · [Companions](#companions) · [Scroll reactions](#scroll-reactions) · [Controls](#controls) · [Build from source](#build-from-source) · [Sprite sheets](#sprite-sheets)
+[Quick start](#quick-start) · [Settings](#settings) · [Companions](#companions) · [Petting](#interactive-petting) · [Edge sitting](#edge-sitting) · [Controls](#controls) · [Build from source](#build-from-source)
 
 ## Quick start
 
-1. [Download Nyx.exe for Windows x64 (v1.8.0)](https://github.com/MukundhArul/Nyx/releases/download/v1.8.0/Nyx.exe) and run it. No Python installation is needed.
+1. [Download Nyx.exe for Windows x64 (v1.9.0)](https://github.com/MukundhArul/Nyx/releases/download/v1.9.0/Nyx.exe) and run it. No installer or Python installation is needed.
 2. Right-click the companion or its system tray icon and choose **Settings… → Appearance → Sprite Sheet**.
 3. Select **Nyx** or **Billy** under **Companion**. The preview updates immediately. Try moving the pointer close, typing a few words, or dragging the character.
 
-**Upgrading from v1.7.0 or earlier** — Quit Nyx from the tray. Those releases keep `settings.json` beside the executable. Keep that file there for the first launch of v1.8.0 so Nyx can import it. If you run from source, back up your old settings before updating the repository.
+**Upgrading** — Quit Nyx from the tray before replacing the executable. Version 1.9.0 reuses your v1.8.0 profile. For portable setups, keep `nyx.portable` and the profile beside the executable. Coming from v1.7.0 or earlier? Keep your old `settings.json` next to the new executable on first launch so Nyx can import it. If you run from source, back up that file before updating the repository.
+
+**Verify the download** — Run `Get-FileHash .\Nyx.exe -Algorithm SHA256` in PowerShell and compare the hash with [Nyx.exe.sha256](https://github.com/MukundhArul/Nyx/releases/download/v1.9.0/Nyx.exe.sha256).
 
 **Profile storage** — Settings now live in `%LOCALAPPDATA%\Nyx` and follow you across executable replacements. Select **Open settings folder** to find them. Nyx keeps a backup and can restore a pinned note or active Pomodoro session after a crash. See the [storage and portable mode guide](POLISH.md#third-pass--storage-upgrades-and-recovery) for migration and recovery details.
+
+## What's new in v1.9.0
+
+- **Smoother animation.** Both cats keep their original 8-bit designs. The [sprite sheets](#sprite-sheets) now contain 1,192 frames, including gradual wake-ups, soft landings and key taps that stay in rhythm with music.
+- **Distinct personalities.** Nyx wraps her tail around her paws. Billy nudges his glasses back up. Try a [forehead rub, chin scratch or nose boop](#interactive-petting) while your cat rests.
+- **Window perches.** [Drop your cat on a window](#edge-sitting) to ride along as it moves or resizes. Hold **Shift** on release to place freely.
+
+Interactive petting and edge sitting are on by default in Sprite Sheet mode. See the [release notes](https://github.com/MukundhArul/Nyx/releases/tag/v1.9.0) for the full update.
 
 ## Settings
 
@@ -58,7 +68,7 @@ Watch for ear flicks, curious head tilts, slow blinks, occasional sneezes and a 
 
 ### How the cats choose what to do
 
-In the development build, [the sprite behavior engine](behavior.py) varies the pauses and avoids repeating the same gesture. Petting makes grooming more likely, recent typing gives you extra quiet time, and the cats yawn more often late at night or as they get sleepy. These reactions use temporary in-memory state.
+[The sprite behavior engine](behavior.py) varies the pauses and avoids repeating the same gesture. Petting makes grooming more likely, recent typing gives you extra quiet time, and the cats yawn more often late at night or as they get sleepy. These reactions use temporary in-memory state.
 
 Typing, scrolling, dragging, petting, media playback, and stretches take priority. Spontaneous gestures pause during Pomodoro focus periods and resume on a fresh schedule during breaks. Particle Generator keeps its own reactions.
 
@@ -74,7 +84,7 @@ Toggle **Interactive petting** under **Settings → Appearance** or **Tray → R
 
 ![Side-by-side preview of Nyx and Billy sitting on moving window edges](sprites/perch.gif)
 
-In the development build, drag either sprite until its paws are near the top of a window, then release. The cat follows that window as it moves or resizes, keeping its relative position across the top. Leave enough room above the window for the cat. The preview compares both cats on illustrative ledges. Only your selected companion appears on the desktop.
+Drag either sprite until its paws are near the top of a window, then release. The cat follows that window as it moves or resizes, keeping its relative position across the top. Leave enough room above the window for the cat. The preview compares both cats on illustrative ledges. Only your selected companion appears on the desktop.
 
 - Drop near the bottom of a display or choose **Sit at bottom of desktop** from the tray to sit above the taskbar.
 - Drag away to detach. Hold **Shift** when releasing to skip snapping. Turn snapping off under **Settings → Desktop → Edge sitting**.
@@ -155,7 +165,7 @@ A successful build writes `dist\Nyx.exe` and `dist\Nyx.exe.sha256`. The script v
 
 Each row holds one animation with transparent **80 × 80** frames. Its JSON entry defines frame durations in milliseconds, head positions, and eye offsets. All characters share the same floor anchor. Nyx uses another available sheet if the selected sheet is unavailable, then falls back to Particle Generator if no valid sheets remain.
 
-The development build preserves the original resting poses of both Nyx and Billy. Each of the 23 main animations now has 24 frames. Three additional rows handle curling up and waking in reverse, landing, and moving the keyboard. Typing can change the paws without restarting the music beat.
+Both sheets preserve the original resting poses. Each of the 23 main animations has 24 frames. Three additional rows handle curling up and waking in reverse, landing, and moving the keyboard. Typing can change the paws without restarting the music beat.
 
 | Character | Animations | Frames | Assets | Regenerate |
 |---|---:|---:|---|---|
