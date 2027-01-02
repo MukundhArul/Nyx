@@ -92,11 +92,15 @@ Drag either sprite until its paws are near the top of a window, then release. Th
 
 ## Wardrobe
 
-Right-click your companion and open **Wardrobe**. Pick the **Golden Crown** with a turquoise jewel, the violet **Wizard Hat** with a gold star, or the striped **Party Hat**. Choose **None** to take it off.
+In the development build, select Nyx or Billy under **Settings → Appearance → Sprite Sheet**. Press **Ctrl+1** to open **Wardrobe**. The preview holds a standing pose so you can see the full outfit even while your desktop cat sleeps. Changes apply immediately. The v1.9.0 download has the original three hats.
 
-![Golden crown, wizard hat and party hat on Nyx, Billy and the particle cat](sprites/wardrobe.png)
+![Nyx and Billy in eight combinations of headwear, neckwear and coat palettes](sprites/wardrobe.png)
 
-From top to bottom, the rows show Nyx, Billy, and Nyx in Particle Generator mode. Each hat follows the head as it moves. Hats hide during typing, music, and stretching, then return automatically.
+- **Headwear** includes the crown, wizard hat, party hat, beret, sprout, frog cap and blossom. **Neckwear** adds a bow tie, bell, scarf or bandana. Choose **None** in either row to remove that layer.
+- **Coat** changes the fur palette. Nyx has Onyx, Dusk, Mist and Mocha. Billy has Ginger, Cream, Peach and Frost. **Accent** changes accessory colors. The first swatch restores each item's original colors.
+- **Saved looks** gives each cat three independent slots. Click an empty slot to save or a filled slot to apply. Use **Save to** to replace or clear a slot. **Original** resets the current outfit and keeps your saved looks.
+
+Right-click the companion or tray icon for quick wardrobe changes. Hats hide during typing, music and stretching. Neckwear tucks away during naps, grooming, yawns, loaf poses and stretches. Particle Generator keeps a separate hat and its own coat presets.
 
 ## Controls
 
@@ -106,7 +110,7 @@ From top to bottom, the rows show Nyx, Billy, and Nyx in Particle Generator mode
 | Right-click the companion or tray icon | Open settings, trigger a stretch, pin a message, or toggle **Always on Top**. |
 | Click a track bubble | Dismiss the announcement. |
 | **Settings → Appearance** | Preview your companion against a moonlit lake. Choose a renderer, companion and size, then toggle typing and scroll reactions. |
-| **Settings → Wardrobe** | Equip a crown, wizard hat, or party hat. |
+| **Settings → Wardrobe** | Preview clothing and colors, save looks or restore the original design. |
 | **Settings → Timers** | Configure stretch and water reminders and Pomodoro intervals. |
 | **Settings → Desktop** | Manage visibility, sound and pinned messages. |
 | **Settings → Reminders** | Schedule, edit, cancel or undo a reminder. |

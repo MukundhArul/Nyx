@@ -139,6 +139,43 @@ class Controls(unittest.TestCase):
                 self.assertEqual(pet.typing_timer, 24 - expected)
         self.assertEqual(pet.last_step_ns, 500_000_000_000)
 
+    def test_wardrobe_profiles_and_slots(self):
+        pet, panel = self.pet, self.window.dresser
+        panel.options["hat"]["frog"].click()
+        pet.style_actions["neck"]["scarf"].trigger()
+        pet.style_actions["accent"]["mint"].trigger()
+        panel.options["coat"][1].click()
+        first = dict(hat="frog", neck="scarf", accent="mint", coat="dusk")
+        self.assertEqual(pet.outfit, first)
+        panel.slots[0].click()
+        panel.options["neck"]["bell"].click()
+        panel.save_actions[1].trigger()
+        panel.reset.click()
+        self.assertEqual(pet.outfit["coat"], "original")
+        panel.slots[0].click()
+        self.assertEqual(pet.outfit, first)
+        pet.character_actions["billy"].trigger()
+        self.assertEqual(pet.outfit["hat"], "none")
+        panel.options["hat"]["beret"].click()
+        panel.options["coat"][3].click()
+        panel.slots[0].click()
+        pet.generator_action.trigger()
+        self.assertFalse(pet.style_menus["neck"].menuAction().isVisible())
+        pet.tray_wardrobe_actions["wizard"].trigger()
+        pet.sprite_mode_action.trigger()
+        self.assertEqual(pet.outfit["hat"], "beret")
+        restored = app.PetWidget(monitor_input=False)
+        self.addCleanup(restored.deleteLater)
+        self.addCleanup(restored.cleanup)
+        self.assertEqual(restored.outfit["coat"], "frost")
+        restored.character_actions["nyx"].trigger()
+        self.assertEqual(restored.outfit, first)
+        restored.settings_window.dresser.slots[1].click()
+        self.assertEqual(restored.outfit["neck"], "bell")
+        restored.settings_window.dresser.clear_actions[0].trigger()
+        self.assertIsNone(app.load_settings()["outfits"]["nyx"]["slots"][0])
+        self.assertEqual(app.load_settings()["outfits"]["billy"]["slots"][0]["hat"], "beret")
+
     def test_sleep_repaint_and_wake(self):
         pet = self.pet
         pet.state = "SLEEPING"

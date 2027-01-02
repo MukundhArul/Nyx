@@ -1,6 +1,7 @@
 """Moonlit pixel landscape for the settings window."""
 import math
 import random
+from wardrobe import dress
 from functools import lru_cache
 
 from PyQt6.QtCore import Qt, QRect
@@ -61,13 +62,21 @@ def landscape(w, h):
     return canvas
 
 
-def preview_scene(pet, size, name, caption):
+def preview_scene(pet, size, name, caption, fitting=False):
     w, h = size.width(), size.height()
     result = landscape(w, h).copy()
     p = QPainter(result)
     ps = max(2, int(pet.scale_factor))
-    frame = pet.grab(QRect(pet.width()//2-112, pet.height()//2+16*ps-212, 224, 222))
-    p.drawPixmap((w-224)//2, h-356, frame)
+    if fitting:
+        # A stable try-on pose keeps hats visible even during music or sleep.
+        x, y = w//2-80, h-144-152
+        p.drawPixmap(QRect(x, y, 160, 160), pet.sheet_frame("IDLE", 0, 4))
+        hx, hy = pet.atlas[1]["animations"]["IDLE"]["head"][0]
+        dress(p, pet.outfit, pet.character, x+2*hx, y+2*hy, 4, "IDLE")
+        caption = "Wardrobe"
+    else:
+        frame = pet.grab(QRect(pet.width()//2-112, pet.height()//2+16*ps-212, 224, 222))
+        p.drawPixmap((w-224)//2, h-356, frame)
     for text, y, points, color in [("N Y X", 19, 12, "#f2eaff"), (name, h-109, 20, "#ffffff"),
                                    (caption, h-68, 11, "#c1bfdf")]:
         font = QFont("Segoe UI", points)

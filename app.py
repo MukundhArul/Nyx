@@ -35,6 +35,7 @@ from settings_scene import preview_scene
 from reminders import ReminderManager
 import placement
 from window_edges import WindowEdges
+from wardrobe import ACCESSORIES, WardrobePanel, profiles, recolor, dress
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, '_MEIPASS', APP_DIR)
@@ -64,89 +65,6 @@ DEFAULT_SETTINGS = {
     "matrix_b": 27,
     "coat_preset": "black",
     "accessory": "none"
-}
-
-ACCESSORIES = {
-    "none": {
-        "name": "None",
-        "icon": "❌",
-        "desc": "Natural Nyx without accessories",
-        "sprite": [],
-        "colors": {},
-    },
-    "crown": {
-        "name": "Golden Crown",
-        "icon": "👑",
-        "desc": "Honey gold with a turquoise gem",
-        "sprite": [
-            ".....##.....",
-            "##..#LL#..##",
-            "#L##LGGL##L#",
-            "#GLGGSSGGLG#",
-            ".#GGSTTSGG#.",
-            ".#LSSTTSSL#.",
-            ".#GGGLLGGG#.",
-            "..########..",
-        ],
-        "colors": {
-            "#": QColor("#4b2934"), "L": QColor("#fff4aa"),
-            "G": QColor("#ffc64d"), "S": QColor("#c67827"),
-            "T": QColor("#4bf4d6"),
-        },
-    },
-    "wizard": {
-        "name": "Wizard Hat",
-        "icon": "🧙",
-        "desc": "Midnight violet with a gold star",
-        "sprite": [
-            ".........####...",
-            ".......##LLPP#..",
-            "......#LLPP###..",
-            "......#LPPS#....",
-            ".....#LPPPS#....",
-            ".....#LPGPPS#...",
-            "....#LPGGGPS#...",
-            "....#LPPGPPS#...",
-            "...#LPPPPPSSS#..",
-            "...#BBBBGGBBB#..",
-            "..##BBBGLLGBB##.",
-            ".#LLPPPPGGPPPS#.",
-            "#PPPPPPPPPPSSSS#",
-            ".##############.",
-        ],
-        "colors": {
-            "#": QColor("#241936"), "L": QColor("#c7adff"),
-            "P": QColor("#8863d5"), "S": QColor("#533891"),
-            "B": QColor("#452455"), "G": QColor("#ffce59"),
-        },
-    },
-    "party": {
-        "name": "Party Hat",
-        "icon": "🎉",
-        "desc": "Candy stripes and a sunny pom-pom",
-        "sprite": [
-            "....##....",
-            "...#LY#...",
-            "...#YY#...",
-            "....##....",
-            "....PP....",
-            "...#PP#...",
-            "...#LW#...",
-            "..#LWWP#..",
-            "..#WPPD#..",
-            ".#PPPDWW#.",
-            ".#PDWWWG#.",
-            "#WWWWGGGG#",
-            "#GGGGGGGG#",
-            ".########.",
-        ],
-        "colors": {
-            "#": QColor("#46233c"), "L": QColor("#fff5bd"),
-            "Y": QColor("#ffcb55"), "P": QColor("#ff7994"),
-            "D": QColor("#df447b"), "W": QColor("#fff4e4"),
-            "G": QColor("#5fe1cd"),
-        },
-    },
 }
 
 COAT_PRESETS = {
@@ -300,6 +218,7 @@ class SettingsWindow(QWidget):
         heading.addWidget(self.storage)
         right.addLayout(heading)
         self.tabs = QTabWidget()
+        self.tabs.setUsesScrollButtons(False)
         right.addWidget(self.tabs)
 
         def page(name):
@@ -347,36 +266,8 @@ class SettingsWindow(QWidget):
             layout.addWidget(button)
             return button
 
-        self.acc_buttons = []
-        hats = group(wardrobe, "Headwear")
-        for key, info in ACCESSORIES.items():
-            btn = choice(info["name"], lambda checked, k=key: self.set_accessory(k))
-            btn.setMinimumHeight(49)
-            btn.setToolTip(info["desc"])
-            icon = QPixmap(54, 44)
-            icon.fill(Qt.GlobalColor.transparent)
-            p = QPainter(icon)
-            rows = info["sprite"]
-            if rows:
-                for y, row in enumerate(rows):
-                    for x, ch in enumerate(row):
-                        if ch != ".":
-                            p.fillRect(27 - len(row)*3//2 + x*3, 22 - len(rows)*3//2 + y*3,
-                                       3, 3, info["colors"][ch])
-            else:
-                p.setPen(QColor("#b2afca"))
-                p.drawEllipse(17, 12, 20, 20)
-                p.drawLine(20, 29, 34, 15)
-            p.end()
-            btn.setIcon(QIcon(icon))
-            btn.setIconSize(icon.size())
-            hats.addWidget(btn)
-            self.acc_buttons.append((btn, key))
-        note = QLabel("Hats come off during music, typing and stretches.")
-        note.setObjectName("hint")
-        wardrobe.addWidget(note)
-        wardrobe.addStretch()
-        self.update_wardrobe_buttons_ui()
+        self.dresser = WardrobePanel(self.pet, self.update_render_controls)
+        wardrobe.addWidget(self.dresser)
 
         modes = group(appearance, "Rendering mode")
         choices = QHBoxLayout()
@@ -590,7 +481,6 @@ class SettingsWindow(QWidget):
         self.sit_button.setEnabled(sheet and settings["edge_sitting"])
         self.pet_cb.setVisible(sheet)
         self.pet_cb.setEnabled(sheet)
-        self.play_hint.setVisible(True)
         self.play_hint.setText("Particle play allows head rubs and scroll reactions."
                                if settings["particle_play"] else "Turn on Particle play to use paper roll on scroll.")
         if sheet:
@@ -645,15 +535,17 @@ class SettingsWindow(QWidget):
         if self.isMinimized():
             return
         size = self.scene.size()
-        if self.preview_key == (pet.paint_serial, size):
+        fitting = self.tabs.currentIndex() == 0 and pet.uses_sheet()
+        key = (None if fitting else pet.paint_serial, size, fitting)
+        if self.preview_key == key:
             return
         sheet = pet.uses_sheet()
         name = next((SPRITE_CHARACTERS[k] for k, a in pet.atlases.items()
                      if a is pet.atlas), "Nyx") if sheet else "Nyx"
         caption = "Sprite Sheet" if sheet else "Particle Generator"
         self.scene.setAccessibleName(f"{name} preview, {caption}")
-        self.scene.setPixmap(preview_scene(pet, size, name, caption))
-        self.preview_key = pet.paint_serial, size
+        self.scene.setPixmap(preview_scene(pet, size, name, caption, fitting))
+        self.preview_key = (None if fitting else pet.paint_serial, size, fitting)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -673,14 +565,7 @@ class SettingsWindow(QWidget):
 
 
     def set_accessory(self, acc_key):
-        self.pet.settings["accessory"] = acc_key
-        self.update_wardrobe_buttons_ui()
-        self.pet.save_and_apply_settings()
-        self.pet.update()
-
-    def update_wardrobe_buttons_ui(self):
-        for btn, key in self.acc_buttons:
-            btn.setChecked(key == self.pet.settings.get("accessory", "none"))
+        self.dresser.choose("hat", acc_key)
 
     def set_size(self, factor):
         self.pet.settings["scale_factor"] = factor
@@ -699,14 +584,11 @@ class SettingsWindow(QWidget):
         self.coat_group.setTitle("Companion" if sheet else "Cat coat")
         self.characters.setVisible(sheet)
         if sheet:
-            encoded, data = self.pet.atlas
-            image = decode_sheet(encoded)
             strip = QPixmap(350, 70)
             strip.fill(Qt.GlobalColor.transparent)
             painter = QPainter(strip)
             for i, name in enumerate(("IDLE", "PURRING", "TYPING", "SLEEPING", "VIBING")):
-                row = data["animations"][name]["row"]
-                painter.drawPixmap(QRect(i * 70 - 2, -2, 74, 74), image, QRect(0, row * 80, 80, 80))
+                painter.drawPixmap(QRect(i*70-2, -2, 74, 74), self.pet.sheet_frame(name, 0, 4))
             painter.end()
             self.pose_preview.setPixmap(strip)
         self.pose_preview.setVisible(sheet)
@@ -735,6 +617,7 @@ class SettingsWindow(QWidget):
         self.pet.sleep_progress = None
         self.pet.landing_cushion_frames = 0
         self.pet.strike_tick = None
+        self.dresser.sync()
         self.update_render_controls()
         self.pet.save_and_apply_settings()
         self.pet.update()
@@ -935,6 +818,7 @@ class PetWidget(QWidget):
         
         self.store = profile_store()
         self.settings = self.store.load()
+        self.settings["outfits"] = profiles(self.settings)
         selected = self.settings.get("sprite_character")
         # Validate the selected sheet last so its pixels remain in the cache.
         order = sorted(SPRITE_CHARACTERS, key=lambda key: key == selected)
@@ -1351,7 +1235,19 @@ class PetWidget(QWidget):
         sizes = appearance.addMenu("Desktop size")
         self.size_actions = {factor: mirror(sizes, button) for button, factor in window.size_buttons}
         wardrobe = tray_menu.addMenu("&Wardrobe")
-        self.tray_wardrobe_actions = {key: mirror(wardrobe, button) for button, key in window.acc_buttons}
+        self.style_menus = {}
+        self.style_actions = {}
+        for kind, title in (("hat", "Headwear"), ("neck", "Neckwear"), ("coat", "Coat"), ("accent", "Accent")):
+            menu = wardrobe.addMenu(title)
+            self.style_menus[kind] = menu
+            self.style_actions[kind] = {key: mirror(menu, button)
+                                        for key, button in window.dresser.options[kind].items()}
+        self.tray_wardrobe_actions = self.style_actions["hat"]
+        saved = wardrobe.addMenu("Saved looks")
+        self.style_menus["saved"] = saved
+        for button in window.dresser.slots:
+            mirror(saved, button)
+        mirror(saved, window.dresser.reset)
 
         reactions = tray_menu.addMenu("&Reactions")
         self.typing_action = mirror(reactions, window.typing_cb)
@@ -1381,8 +1277,11 @@ class PetWidget(QWidget):
         self.pet_action.setVisible(self.uses_sheet())
         self.coat_menu.setEnabled(not self.uses_sheet())
         self.character_menu.setEnabled(self.uses_sheet())
+        for kind, menu in self.style_menus.items():
+            menu.menuAction().setVisible(kind == "hat" or self.uses_sheet())
         for button, action in self.tray_bindings:
-            action.setText(button.text())
+            action.setText(button.text() or button.toolTip())
+            action.setIcon(button.icon())
             action.setEnabled(button.isEnabled())
             if action.isCheckable():
                 action.setChecked(button.isChecked())
@@ -2019,13 +1918,24 @@ class PetWidget(QWidget):
     def uses_sheet(self):
         return self.settings.get("render_mode") == "sheet" and self.atlas is not None
 
+    @property
+    def character(self):
+        # The selected sheet can differ from the preference during recovery.
+        return next((key for key, atlas in self.atlases.items() if atlas is self.atlas), "nyx")
+
+    @property
+    def outfit(self):
+        if self.uses_sheet():
+            return self.settings["outfits"][self.character]["current"]
+        return dict(hat=self.settings["accessory"], neck="none", accent="classic", coat="original")
+
     def reset_behavior(self):
         self.touch = None
         self.nose_press = False
         self.behavior = None
         if self.uses_sheet():
             data = self.atlas[1]
-            character = next(key for key, atlas in self.atlases.items() if atlas is self.atlas)
+            character = self.character
             self.behavior = Behavior(character, data["animations"])
             self.touch = FaceTouch(character, data["animations"])
 
@@ -2083,7 +1993,8 @@ class PetWidget(QWidget):
     def sheet_frame(self, name, frame, direction, hands=None):
         if self.atlas[1]["animations"][name]["eyes"][frame] is None:
             direction = 4
-        key = name, frame, direction, hands
+        coat = self.outfit["coat"]
+        key = name, frame, direction, hands, coat
         if key not in self.sheet_cache:
             encoded, data = self.atlas
             atlas = decode_sheet(encoded)
@@ -2112,7 +2023,7 @@ class PetWidget(QWidget):
                 brush.end()
             if len(self.sheet_cache) >= 32:
                 self.sheet_cache.pop(next(iter(self.sheet_cache)))
-            self.sheet_cache[key] = pixmap
+            self.sheet_cache[key] = recolor(pixmap, self.character, coat)
         return self.sheet_cache[key]
 
     def hand_pose(self, name):
@@ -2196,6 +2107,7 @@ class PetWidget(QWidget):
             direction = 7
         painter.drawPixmap(QRect(x, y, w * ps // 2, h * ps // 2),
                            self.sheet_frame(name, frame, direction, self.hand_pose(name)))
+        dress(painter, self.outfit, self.character, x+head_x*ps//2, y+head_y*ps//2, ps, name, frame)
         if rolling:
             self.play.draw_sheet_roll(painter, x + head_x * ps // 2, floor_y, ps,
                                       data["image"].split(".")[0])
@@ -2257,35 +2169,7 @@ class PetWidget(QWidget):
             dest_x, dest_y = self.draw_sheet(painter, anim_name, cx, floor_y, pixel_size)
         else:
             dest_x, dest_y = self.cat.draw(painter, self, anim_name, cx, floor_y, pixel_size)
-        # Suppress accessories while typing, listening to music, or stretching
-        is_typing_active = (anim_name in ["TYPING", "TYPING_MUSIC"] or getattr(self, 'is_typing', False))
-        is_music_active = (anim_name in ["VIBING", "TYPING_MUSIC"] or getattr(self, 'is_listening_to_music', False))
-        is_stretching_active = (anim_name == "STRETCHING")
-        
-        acc_key = self.settings.get("accessory", "none")
-        if is_typing_active or is_music_active or is_stretching_active:
-            acc_key = "none"
-
-        if acc_key in ACCESSORIES and acc_key != "none":
-            acc_data = ACCESSORIES[acc_key]
-            acc_sprite = acc_data.get("sprite", [])
-            acc_colors = acc_data.get("colors", {})
-            # Align the brim to the moving forehead, independent of hat size.
-            brim = 4 if sheet else 5
-            cell = pixel_size * .75 if sheet else pixel_size
-            center = dest_x + 13 * pixel_size
-            baseline = dest_y + brim * pixel_size
-            # Round shared edges once so fractional sizes leave no gaps.
-            width = len(acc_sprite[0])
-            xs = [center + round((i - width / 2) * cell) for i in range(width + 1)]
-            ys = [baseline - round(i * cell) for i in range(len(acc_sprite), -1, -1)]
-            
-            painter.setPen(Qt.PenStyle.NoPen)
-            for sy, sline in enumerate(acc_sprite):
-                for sx, sch in enumerate(sline):
-                    if sch in acc_colors:
-                        painter.fillRect(xs[sx], ys[sy], xs[sx+1] - xs[sx],
-                                         ys[sy+1] - ys[sy], acc_colors[sch])
+            dress(painter, self.outfit, "particles", dest_x+13*pixel_size, dest_y, pixel_size, anim_name)
 
         # Rising heat steam vapors when cat is angry or hot from typing (matching Image 5 reference)
         if (is_angry or heat > 0.40) and anim_name == "TYPING":
