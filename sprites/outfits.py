@@ -5,9 +5,11 @@ import sys
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
 from PyQt6.QtCore import QRect
-from PyQt6.QtGui import QColor, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QFont, QPainter, QPixmap
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 from wardrobe import dress, recolor
+from settings_scene import landscape
 import json
 
 
@@ -51,7 +53,49 @@ def gallery():
     return canvas
 
 
+def banner():
+    """Draw the project wordmark in the same scene as the Wardrobe tab."""
+    scene = landscape(920, 506).copy(0, 0, 920, 396)
+    p = QPainter(scene)
+    letters = [
+        ["##....##", "###...##", "####..##", "#####.##", "##.#####", "##..####", "##...###", "##....##"],
+        ["##....##", "##....##", ".##..##.", "..####..", "...##...", "...##...", "...##...", "...##..."],
+        ["##....##", "###..###", ".######.", "..####..", "..####..", ".######.", "###..###", "##....##"],
+    ]
+    for margin, drop, ink in ((8, 9, "#272043"), (8, 0, "#272043"), (0, 8, "#da7398"), (0, 0, "#fff3cd")):
+        for n, glyph in enumerate(letters):
+            for y, line in enumerate(glyph):
+                for x, cell in enumerate(line):
+                    if cell == "#":
+                        p.fillRect(292+n*120+x*12-margin, 96+y*12+drop-margin,
+                                   12+2*margin, 12+2*margin, QColor(ink))
+    font = QFont("Consolas")
+    font.setBold(True)
+    font.setPixelSize(19)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
+    p.setFont(font)
+    p.fillRect(313, 225, 294, 38, QColor("#272043"))
+    p.setPen(QColor("#b7ffe0"))
+    p.drawText(QRect(313, 224, 294, 38), Qt.AlignmentFlag.AlignCenter, "DESKTOP COMPANION")
+    for cat, x, hat, neck, accent in (("nyx", 55, "frog", "bell", "mint"),
+                                      ("billy", 630, "beret", "bow", "classic")):
+        idle = json.loads((ROOT / f"{cat}.json").read_text(encoding="utf8"))["animations"]["IDLE"]
+        hx, hy = idle["head"][0]
+        source = QPixmap(str(ROOT / f"{cat}.png"))
+        p.drawPixmap(QRect(x, 134, 240, 240), source, QRect(0, idle["row"]*80, 80, 80))
+        dress(p, dict(hat=hat, neck=neck, accent=accent), cat, x+3*hx, 134+3*hy, 6, "IDLE")
+    for x, y in ((80, 169), (813, 152), (446, 42)):
+        for j, row in enumerate((".##.##.", "#######", "#######", ".#####.", "..###..", "...#...")):
+            for i, cell in enumerate(row):
+                if cell == "#":
+                    p.fillRect(x+4*i, y+4*j, 4, 4, QColor("#fff1cc" if (i, j) == (1, 1) else "#ff91ab"))
+    p.end()
+    return scene
+
+
 if __name__ == "__main__":
     qt = QApplication([])
     if not gallery().save(str(ROOT / "wardrobe.png")):
         raise OSError("Could not save wardrobe preview")
+    if not banner().save(str(ROOT / "banner.png")):
+        raise OSError("Could not save README banner")

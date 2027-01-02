@@ -1,143 +1,147 @@
-# Nyx
+<h1 align="center"><img src="sprites/banner.png" alt="Nyx — Desktop Companion. Nyx wears a frog cap and Billy wears a red beret by a moonlit lake." width="920"></h1>
 
-A pixel-art desktop companion for Windows. Choose Nyx the black cat or Billy the orange tabby. Both cats follow your cursor, react to typing and music, and keep you company during focus sessions.
+<p align="center">
+  <strong>Two tiny cats. One very important job. Supervise your keyboard.</strong><br>
+  A pixel-art desktop companion for Windows that types along, rides on windows and naps on the job.
+</p>
 
-[Quick start](#quick-start) · [Settings](#settings) · [Companions](#companions) · [Petting](#interactive-petting) · [Edge sitting](#edge-sitting) · [Controls](#controls) · [Build from source](#build-from-source)
+<p align="center">
+  <a href="https://github.com/MukundhArul/Nyx/releases/download/v1.10.0/Nyx.exe"><strong>🐾 Download Nyx v1.10.0 · Windows x64</strong></a><br>
+  <a href="https://github.com/MukundhArul/Nyx/releases/tag/v1.10.0">Release notes</a> ·
+  <a href="https://github.com/MukundhArul/Nyx/releases/download/v1.10.0/Nyx.exe.sha256">SHA-256</a> ·
+  <a href="#wardrobe">Wardrobe</a> · <a href="#controls">Controls</a> ·
+  <a href="#build-from-source">Build from source</a>
+</p>
 
 ## Quick start
 
-1. [Download Nyx.exe for Windows x64 (v1.9.0)](https://github.com/MukundhArul/Nyx/releases/download/v1.9.0/Nyx.exe) and run it. No installer or Python installation is needed.
-2. Right-click the companion or its system tray icon and choose **Settings… → Appearance → Sprite Sheet**.
-3. Select **Nyx** or **Billy** under **Companion**. The preview updates immediately. Try moving the pointer close, typing a few words, or dragging the character.
+1. Run [Nyx.exe](https://github.com/MukundhArul/Nyx/releases/download/v1.10.0/Nyx.exe). No installer or Python required.
+2. Right-click your cat or its tray icon. In **Settings → Appearance → Sprite Sheet**, pick **Nyx** or **Billy**. One companion lives on your desktop at a time.
+3. Try typing a few words, rubbing a forehead or dropping your cat on a window. Lost your little supervisor? Double-click the tray icon to bring them home.
 
-**Upgrading** — Quit Nyx from the tray before replacing the executable. Version 1.9.0 reuses your v1.8.0 profile. For portable setups, keep `nyx.portable` and the profile beside the executable. Coming from v1.7.0 or earlier? Keep your old `settings.json` next to the new executable on first launch so Nyx can import it. If you run from source, back up that file before updating the repository.
+<details>
+<summary>📦 Upgrading, portable mode and download verification</summary>
 
-**Verify the download** — Run `Get-FileHash .\Nyx.exe -Algorithm SHA256` in PowerShell and compare the hash with [Nyx.exe.sha256](https://github.com/MukundhArul/Nyx/releases/download/v1.9.0/Nyx.exe.sha256).
+Quit Nyx from the tray before replacing the executable. Your v1.8.0 or v1.9.0 settings and reminders carry over. Both cats start with your previous hat, then remember their outfits separately.
 
-**Profile storage** — Settings now live in `%LOCALAPPDATA%\Nyx` and follow you across executable replacements. Select **Open settings folder** to find them. Nyx keeps a backup and can restore a pinned note or active Pomodoro session after a crash. See the [storage and portable mode guide](POLISH.md#third-pass--storage-upgrades-and-recovery) for migration and recovery details.
+- **Standard setup** stores your profile in `%LOCALAPPDATA%\Nyx`. Choose **Open settings folder** to find it. Nyx keeps a backup and can recover an active Pomodoro deadline and pinned note after a crash.
+- **Portable setup** uses an empty `nyx.portable` file beside the executable. Keep that file and your profile with the new copy.
+- **Upgrading from v1.7.0 or earlier?** Leave your old `settings.json` beside the new executable for its first launch. If you run from source, back up the old settings file before updating. See the [storage guide](POLISH.md#third-pass--storage-upgrades-and-recovery).
+- **Verify your copy** by running `Get-FileHash .\Nyx.exe -Algorithm SHA256` in PowerShell. Compare the result with [Nyx.exe.sha256](https://github.com/MukundhArul/Nyx/releases/download/v1.10.0/Nyx.exe.sha256).
 
-## What's new in v1.9.0
-
-- **Smoother animation.** Both cats keep their original 8-bit designs. The [sprite sheets](#sprite-sheets) now contain 1,192 frames, including gradual wake-ups, soft landings and key taps that stay in rhythm with music.
-- **Distinct personalities.** Nyx wraps her tail around her paws. Billy nudges his glasses back up. Try a [forehead rub, chin scratch or nose boop](#interactive-petting) while your cat rests.
-- **Window perches.** [Drop your cat on a window](#edge-sitting) to ride along as it moves or resizes. Hold **Shift** on release to place freely.
-
-Interactive petting and edge sitting are on by default in Sprite Sheet mode. See the [release notes](https://github.com/MukundhArul/Nyx/releases/tag/v1.9.0) for the full update.
-
-## Settings
-
-The settings window shows your companion beside a moonlit lake. The preview follows the desktop animation and updates as you change size, coat, character or hat. Changes save automatically.
-
-![Nyx beside a moonlit lake with the Appearance tab open](sprites/settings.png)
-
-- **Appearance** lets you switch renderers, choose a companion or coat, and set the desktop size. You can turn typing and scroll reactions on or off independently.
-- **Wardrobe** shows the actual pixel art for each hat. Select **None** to remove it.
-- **Timers** lets you try a stretch, set water and stretch intervals, configure Pomodoro sessions, and schedule a reminder.
-
-The **Desktop** tab controls edge sitting, always on top, fullscreen hiding, distraction-free mode, returning to the main screen, pinned messages and muting sounds. Start and stop focus sessions under **Timers**. Changes appear immediately in the companion's right-click menu and tray.
-
-Use **Ctrl+1** for Wardrobe, **Ctrl+2** for Appearance, **Ctrl+3** for Timers, **Ctrl+4** for Desktop and **Ctrl+5** for Reminders. Move with **Tab** or **Shift+Tab**, use arrow keys to switch renderers and companions, press **Space** to select and **Esc** to close Settings.
-
-### Reminders
-
-Open **Settings → Reminders** or choose **Manage reminders** from the tray or Timers. Enter a message and a future date and time using your local clock. Select **Add reminder** to save it. Upcoming reminders appear in chronological order.
-
-- Select an entry and choose **Edit** or press **Enter**. The original schedule stays active until you save. **Discard** leaves it unchanged.
-- Choose **Cancel reminder** or press **Delete** in the list. **Undo** reverses additions, edits and cancellations in this session. You can also press **Ctrl+Z** while the list has focus.
-- Scheduled reminders survive restarts. If Nyx was closed at the scheduled time, the alert appears when you return. Undoing a cancellation after the scheduled time also queues the alert.
-
-## Companions
-
-### Nyx
-
-![Nyx following the pointer, yawning, grooming, waving and listening to music](sprites/preview.gif)
-
-Nyx takes longer pauses between gestures and likes washing a paw. Let the pointer linger near the resting cat for a wave. Move away before approaching again. Both cats take a break between greetings.
-
-### Billy
-
-![Billy the orange tabby waving, typing, sleeping and wearing headphones](sprites/billy-preview.gif)
-
-Billy has a keycap coat, orange stripes and dark sunglasses. Watch the reflections follow your cursor. He puts the shades away when he purrs, grooms, yawns or sleeps. Billy looks around more often and waves sooner than Nyx. His striped tail curls as he settles into a nap. Type while music plays and his paws follow your keystrokes while he keeps bobbing in his violet headphones.
-
-### Personality animations
-
-![Nyx and Billy showing their new gestures side by side](sprites/gestures.gif)
-
-Watch for ear flicks, curious head tilts, slow blinks, occasional sneezes and a tucked-paw loaf pose. Nyx curls her tail around her paws. Billy nudges his sunglasses back up. After four sleeping cycles, Nyx dreams of a crescent moon and Billy dreams of a fish. Move the mouse to wake them.
-
-### How the cats choose what to do
-
-[The sprite behavior engine](behavior.py) varies the pauses and avoids repeating the same gesture. Petting makes grooming more likely, recent typing gives you extra quiet time, and the cats yawn more often late at night or as they get sleepy. These reactions use temporary in-memory state.
-
-Typing, scrolling, dragging, petting, media playback, and stretches take priority. Spontaneous gestures pause during Pomodoro focus periods and resume on a fresh schedule during breaks. Particle Generator keeps its own reactions.
-
-### Interactive petting
-
-![Nyx and Billy reacting to forehead rubs, chin scratches and nose boops](sprites/petting.gif)
-
-With a resting sprite companion, move the pointer back and forth over the forehead or just under the chin. Leave the mouse button up. Keep stroking to sustain the reaction, then pause to let the cat settle. Click the nose for a quick boop. Nyx blinks and flashes a pink nose, while Billy's shades bounce up to reveal his eyes.
-
-Toggle **Interactive petting** under **Settings → Appearance** or **Tray → Reactions**. Ordinary clicks still trigger purring and dragging still moves the cat with this option off.
-
-## Edge sitting
-
-![Side-by-side preview of Nyx and Billy sitting on moving window edges](sprites/perch.gif)
-
-Drag either sprite until its paws are near the top of a window, then release. The cat follows that window as it moves or resizes, keeping its relative position across the top. Leave enough room above the window for the cat. The preview compares both cats on illustrative ledges. Only your selected companion appears on the desktop.
-
-- Drop near the bottom of a display or choose **Sit at bottom of desktop** from the tray to sit above the taskbar.
-- Drag away to detach. Hold **Shift** when releasing to skip snapping. Turn snapping off under **Settings → Desktop → Edge sitting**.
-- If the window closes, minimizes, maximizes or loses its headroom, the cat settles at the bottom of the desktop. Restarting restores a desktop seat. Window attachments last only for the current session.
+</details>
 
 ## Wardrobe
 
-In the development build, select Nyx or Billy under **Settings → Appearance → Sprite Sheet**. Press **Ctrl+1** to open **Wardrobe**. The preview holds a standing pose so you can see the full outfit even while your desktop cat sleeps. Changes apply immediately. The v1.9.0 download has the original three hats.
+### 🧵 New in v1.10.0 · The tiny tailor is open
 
-![Nyx and Billy in eight combinations of headwear, neckwear and coat palettes](sprites/wardrobe.png)
+Press **Ctrl+1** in Settings. The moonlit preview holds a standing pose, even if your desktop cat is asleep. Changes appear immediately.
 
-- **Headwear** includes the crown, wizard hat, party hat, beret, sprout, frog cap and blossom. **Neckwear** adds a bow tie, bell, scarf or bandana. Choose **None** in either row to remove that layer.
-- **Coat** changes the fur palette. Nyx has Onyx, Dusk, Mist and Mocha. Billy has Ginger, Cream, Peach and Frost. **Accent** changes accessory colors. The first swatch restores each item's original colors.
-- **Saved looks** gives each cat three independent slots. Click an empty slot to save or a filled slot to apply. Use **Save to** to replace or clear a slot. **Original** resets the current outfit and keeps your saved looks.
+<p align="center"><img src="sprites/wardrobe.png" width="704" alt="Nyx and Billy model eight outfits, including frog caps, scarves, a crown and a beret."></p>
 
-Right-click the companion or tray icon for quick wardrobe changes. Hats hide during typing, music and stretching. Neckwear tucks away during naps, grooming, yawns, loaf poses and stretches. Particle Generator keeps a separate hat and its own coat presets.
+**Dress like the cover stars**
+
+| 🐈‍⬛ Nyx · Pond patrol | 🐈 Billy · Café regular |
+|---|---|
+| Onyx coat · Frog cap · Bell · Mint | Ginger coat · Beret · Bow tie · Classic |
+
+Mix **seven hats** with **four neckpieces**. The beret, sprout, frog cap and blossom join the crown, wizard hat and party hat. Add a bow tie, bell, scarf or bandana. Choose **None** to remove just that layer.
+
+- **Coats** · Nyx wears Onyx, Dusk, Mist or Mocha. Billy wears Ginger, Cream, Peach or Frost.
+- **Accents** · Pick Mint, Sky, Lilac, Honey or Rose. The first swatch, Classic, restores each accessory’s original colors.
+- **Saved looks** · Each cat gets three slots. Click an empty slot to save or a filled slot to wear it. **Save to** lets you replace or clear a slot. **Original** restores the default look and keeps your favorites.
+
+<details>
+<summary>🪞 Peek inside the dressing room</summary>
+
+![Nyx trying on a mint frog cap and bell in the Wardrobe tab](sprites/wardrobe-settings.png)
+
+Right-click the cat or tray icon for quick outfit changes. Hats come off for typing, music and stretches. Neckwear tucks away during naps, grooming, yawning, loaf poses and stretches. Particle Generator keeps its own hat and coat presets.
+
+</details>
+
+## Companions
+
+| 🐈‍⬛ Nyx | 🐈 Billy |
+|---|---|
+| Quiet company. Washes a paw between tasks, curls her tail around her feet and dreams of the moon. | A tabby made of tiny keycaps. Waves sooner, nudges his shades up and dreams of fish. |
+| [Watch Nyx’s animations](sprites/preview.gif) | [Watch Billy’s animations](sprites/billy-preview.gif) |
+
+<p align="center"><img src="sprites/gestures.gif" width="576" alt="Nyx and Billy flick their ears, tilt their heads and settle into naps."></p>
+
+Give the pointer a moment near a resting cat for a wave. Move away before approaching again. Watch for slow blinks, little sneezes and the occasional loaf. After about 30 seconds of inactivity, the cats usually fall asleep. Music and video can keep them awake.
+
+[Their behavior](behavior.py) varies with the time of day, recent typing and petting. Spontaneous gestures pause during Pomodoro focus periods. Typing while music plays moves the paws without interrupting the beat.
+
+### Interactive petting
+
+<p align="center"><img src="sprites/petting.gif" width="576" alt="Both cats reacting to forehead rubs, chin scratches and nose boops."></p>
+
+Move the pointer back and forth over the forehead or under the chin without clicking. Keep stroking to sustain the reaction. **Click the nose** for a tiny pink blink from Nyx or a glimpse behind Billy’s sunglasses.
+
+Turn this off under **Settings → Appearance → Interactive petting** or **Tray → Reactions**. Ordinary clicks still trigger purring and dragging still moves the cat.
+
+## Edge sitting
+
+<p align="center"><img src="sprites/perch.gif" width="480" alt="The two cats balancing on moving window edges in a side-by-side preview."></p>
+
+Drop your cat with its paws near the top of a window. Leave a little room above it. Your cat will ride along when the window moves or resizes.
+
+- Drop near the bottom of a display or choose **Sit at bottom of desktop** from the tray to sit above the taskbar.
+- Drag away to detach. Hold **Shift** on release to skip snapping, or turn it off under **Settings → Desktop → Edge sitting**.
+- If the window closes, minimizes, maximizes or runs out of room, your cat settles at the desktop edge. Window attachments last for one session.
 
 ## Controls
 
-| Action | Result |
+| Your move | Your cat’s response |
 |---|---|
-| Left-click or drag | Pet the companion or move it across the desktop. |
-| Right-click the companion or tray icon | Open settings, trigger a stretch, pin a message, or toggle **Always on Top**. |
-| Click a track bubble | Dismiss the announcement. |
-| **Settings → Appearance** | Preview your companion against a moonlit lake. Choose a renderer, companion and size, then toggle typing and scroll reactions. |
-| **Settings → Wardrobe** | Preview clothing and colors, save looks or restore the original design. |
-| **Settings → Timers** | Configure stretch and water reminders and Pomodoro intervals. |
-| **Settings → Desktop** | Manage visibility, sound and pinned messages. |
-| **Settings → Reminders** | Schedule, edit, cancel or undo a reminder. |
-| **Exit Nyx** | Close the app and stop its input listeners. |
-
-**Sprite Sheet** uses hand-drawn pixel frames and nine gaze positions, including a centered look. Closed eyes and foreground effects take priority over gaze.
-
-**Particle Generator** gives Nyx round cheeks and a full belly with one continuous outline. Spring motion keeps the head, gaze, paws and body moving together. The headphones follow the ears while Nyx listens to music and types. Choose from seven coats — Black, Slate, Navy, Espresso, Tuxedo, Ginger, and Calico. Switching back restores your sprite character.
+| Click or drag | Purr or move to a new spot. |
+| Right-click the cat or tray icon | Open Settings, change outfits, stretch, pin a message or toggle **Always on Top**. |
+| Click a track bubble | Dismiss the song announcement. |
+| Double-click the tray icon | Return to the middle of the main display. |
+| Choose **Exit Nyx** | Clock out and stop input listeners. |
 
 ### Scroll reactions
 
-![Nyx and Billy moving their paws as the paper unrolls and rewinds](sprites/scroll.gif)
+<p align="center"><img src="sprites/scroll.gif" width="576" alt="Nyx and Billy paw at a scrolling strip of paper."></p>
 
-Scroll vertically in another app to watch Nyx or Billy unroll a strip of paper. Reverse the wheel to wind it back. Typing, dragging, petting and stretching interrupt the animation. Turn it off in **Settings → Appearance → Paper roll on scroll**. In Particle Generator mode, the tray's **Particle play** option also needs to be on.
+Scroll vertically to unroll a paper strip. Reverse the wheel to wind it back. Typing, dragging, petting and stretching interrupt the game. Toggle **Paper roll on scroll** in Appearance.
 
-### Play with Nyx in Particle Generator mode
+## Settings
 
-Choose **Settings → Appearance → Particle Generator**. Nyx follows the cursor with a small head tilt and eye movement while keeping its feet planted. Use **Particle play** in the tray menu to toggle the two gestures below. This option lives under **Tray → Reactions** and **Settings → Appearance**. Turning it off preserves your scroll preference for sprite mode.
+| Shortcut | Tab | What you can change |
+|---|---|---|
+| **Ctrl+1** | Wardrobe | Headwear, neckwear, colors and saved looks |
+| **Ctrl+2** | Appearance | Companion, renderer, size, typing, petting and scrolling |
+| **Ctrl+3** | Timers | Water breaks, stretches, Pomodoro sessions and reminders |
+| **Ctrl+4** | Desktop | Visibility, edge sitting, fullscreen hiding, distraction-free mode, messages and sound |
+| **Ctrl+5** | Reminders | Upcoming reminders, edits, cancellations and undo |
 
-| Gesture | Reaction |
-| --- | --- |
-| Rub the forehead side to side without clicking | Nyx closes its eyes and purrs with floating hearts. |
-| Scroll vertically in another app | Nyx paws at a paper roll. Reverse the wheel to change the feed direction. |
+Use **Tab** and **Shift+Tab** to move focus, arrow keys to change companions or renderers, **Space** to select and **Esc** to close. Changes save automatically.
 
-Typing, dragging, sleep and stretches take priority. The gestures are inspired by [Comnyang's showcase](https://comnyang.com/en). [particle_cat.py](particle_cat.py) draws the cat and [particle_play.py](particle_play.py) handles petting and scrolling.
+<details>
+<summary>⏰ Breaks, focus sessions and reminders</summary>
 
-By default, stretch reminders run every 30 minutes and water reminders every 60 minutes. Pomodoro starts disabled and uses 25-minute focus sessions with five-minute breaks. The companion normally falls asleep after about 30 seconds of inactivity. Music and video detection can keep it awake.
+Stretch reminders default to 30 minutes and water reminders to 60. Pomodoro starts disabled, with 25-minute focus sessions and five-minute breaks. Timers keep running silently while fullscreen or distraction-free mode hides your cat.
+
+Open **Settings → Reminders** or **Manage reminders** from Timers or the tray. Enter a message and future local time, then choose **Add reminder**.
+
+- Select a reminder and press **Enter** to edit. The original schedule stays active until you save. **Discard** leaves it unchanged.
+- **Delete** cancels a reminder. **Undo** or **Ctrl+Z** reverses additions, edits and cancellations until you quit.
+- Reminders survive restarts. If Nyx was closed at the scheduled time, the alert appears when you return.
+
+</details>
+
+<details>
+<summary>🎨 Sprite Sheet or Particle Generator?</summary>
+
+**Sprite Sheet** gives Nyx and Billy 1,192 frames between them, nine gaze directions and separate wardrobes. Closed eyes and foreground effects take priority over gaze.
+
+**Particle Generator** gives Nyx round cheeks and a soft, springy body. Choose Black, Slate, Navy, Espresso, Tuxedo, Ginger or Calico. Enable **Particle play** under Appearance or **Tray → Reactions** for forehead rubs and paper scrolling. Switching back restores your sprite companion.
+
+The particle gestures draw inspiration from [Comnyang](https://comnyang.com/en). See [particle_cat.py](particle_cat.py) and [particle_play.py](particle_play.py).
+
+</details>
 
 ## Build from source
 
@@ -176,7 +180,7 @@ Both sheets preserve the original resting poses. Each of the 23 main animations 
 | Nyx | 23 + 3 transitions | 596 | [Sheet](sprites/nyx.png) · [Metadata](sprites/nyx.json) · [Poses](sprites/poses.png) | `node sprites/draw.cjs` |
 | Billy | 23 + 3 transitions | 596 | [Sheet](sprites/billy.png) · [Metadata](sprites/billy.json) | `python sprites/billy.py` (requires Pillow) |
 
-Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx and exports the sheets, metadata, poses, and previews. Run `python sprites/gestures.py` after regenerating both sheets to refresh the side-by-side previews. Rebuild the executable after changing bundled sprites.
+Run the commands from the project root. [draw.cjs](sprites/draw.cjs) draws Nyx and exports the sheets, metadata, poses, and previews. Run `python sprites/gestures.py` after regenerating both sheets to refresh the side-by-side previews. Run `python sprites/outfits.py` to redraw the banner and wardrobe gallery using the app renderer. Rebuild the executable after changing bundled sprites.
 
 ## How it works
 
