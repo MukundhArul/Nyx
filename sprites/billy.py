@@ -106,6 +106,9 @@ def frame(name, i):
     reach = ease((i-3)/7)*ease((23-i)/7)
     swing = round(3*math.sin(t)) if drag else 0
     hx, hy = 33, 10 + round(2*pulse + 21*nap)
+    if nap:
+        hx -= round(6*nap)
+        hy = 10 + round(33*nap - pulse)
     if music:
         hx += round(3*math.sin(t))
         hy += round(2*math.cos(2*t) - 2*pulse)
@@ -160,6 +163,8 @@ def frame(name, i):
             twitch = max(0, 1-abs(i-start-3)/3)
             dx += round(math.copysign((3-y)*twitch, x))
             dy += round((3-y)*twitch/2)
+        if sleep and x > 0 and y < 2:
+            dx += round((2-y)*max(0, 1-abs(i-7)/2))
         key(d, hx-1+3*x+dx, hy+3*y+dy, color)
 
     def body(x, y, color):
@@ -176,12 +181,56 @@ def frame(name, i):
             offset += round(3*f*math.sin(i*math.pi/5)*(1-i/11))
         tail.append((min(71, 65+swing+offset), 67-3*n+round((9*nap+6*loaf)*f)))
     tail.append((tail[-1][0]+3, tail[-1][1]))
-    for x, y in tail:
-        for ox, oy in ((-3, 0), (3, 0), (0, 3), (0, -3)):
-            key(d, x+ox, y+oy, "#")
-    for j, (x, y) in enumerate(tail):
-        key(d, x, y, "r" if j in (6, 9) else "o")
+    # Sweep the striped tip around the haunch, ending beside the paws.
+    wrap = ease((nap-.18)/.82)
+    if wrap:
+        curled = [(53, 58), (56, 58), (59, 58), (62, 58), (65, 58),
+                  (68, 61), (68, 64), (68, 67), (65, 70), (62, 70),
+                  (59, 70), (56, 70), (53, 70), (50, 70), (47, 70),
+                  (44, 70), (41, 70)]
+        flick = round(3*max(0, 1-abs(i-14)/2)) if dream else round(pulse)
+        # Route the tip around the flank instead of cutting through it.
+        sweep = [(50, 61), (53, 61), (56, 61), (59, 61), (62, 61),
+                 (65, 58), (68, 55), (71, 55), (74, 55), (74, 58),
+                 (74, 61), (74, 64), (74, 67), (71, 67), (71, 70),
+                 (68, 70), (65, 70)]
+        start = tail
+        tail = []
+        for j, (mx, my) in enumerate(sweep):
+            x, y = start[round(j*(len(start)-1)/(len(sweep)-1))]
+            tx, ty = curled[j]
+            if wrap < .5:
+                tx, ty = mx, my
+                amount = 2*wrap
+            else:
+                x, y = mx, my
+                amount = 2*wrap-1
+            tail.append((round(x+(tx-x)*amount),
+                         round(y+(ty-y)*amount - flick*max(0, j-13)/3)))
 
+    def draw_tail(start=0):
+        stripes = (9, 13) if wrap else (6, 9)
+        for x, y in tail[start:]:
+            for ox, oy in ((-3, 0), (3, 0), (0, 3), (0, -3)):
+                key(d, x+ox, y+oy, "#")
+        for j, (x, y) in enumerate(tail[start:], start):
+            key(d, x, y, "r" if j in stripes else "o")
+
+    draw_tail()
+
+    # A second arc of striped keycaps rises behind the resting cheek.
+    if nap:
+        back = round(18*nap)
+        for row, width in enumerate((2, 4, 5, 6, 6, 7, 7, 7, 6, 5)):
+            y = 43 + 3*row - round(2*pulse)
+            for x in range(-width, width+1):
+                col = "o"
+                if abs(x) == width or row in (0, 9):
+                    col = "#"
+                elif (row in (1, 2) and x in (0, 3)) or (row in (4, 6) and x >= width-3):
+                    col = "r"
+                if 29+back+3*x >= 32:
+                    key(d, 29+back+3*x, y, col)
     # One rounded silhouette, including the ears and the striped hips.
     widths = (6, 7, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 7, 6)
     for y, width in enumerate(widths, 7):
@@ -197,14 +246,17 @@ def frame(name, i):
                 col = "#"
             elif (y in (13, 16) and abs(x) >= width-2) or (y in (14, 17) and abs(x) == width-1):
                 col = "r"
+            if nap and x > 0 and y < 20 and x >= width-3 and nap > .32:
+                continue
             body(x, y, col)
     for side in (-1, 1):
         twitch = (0, 1, 2, 1, 0)[i%5] if dream and side == 1 and 5 <= i < 15 else 0
         if perch:
             twitch = round(hold*max(0, side*math.sin(t*3))*4)
+        center = 32+swing+side*9-round((6+side*3)*nap)
         for y in range(17 + round(2*nap+5*loaf), 22):
             for n in (-1, 0, 1):
-                key(d, 32+swing+3*(3*side+n), 10+3*y-twitch,
+                key(d, center+3*n, 10+3*y-twitch,
                     "#" if n or y == 21 else "o")
 
     # Extend the shoulders to the moving head, keeping a solid belly.
@@ -214,6 +266,11 @@ def frame(name, i):
         width = 7 if y >= hy+24 else 6
         for x in range(-width, width+1):
             key(d, center-1+3*x, y, "#" if abs(x) == width else "o")
+    if wrap:
+        draw_tail(6)
+    if nap > .65:
+        for x in range(-5, 6):
+            head(x, 9, "#" if abs(x) == 5 else "o")
     for y, line in enumerate((
         "..#.....#..",
         ".#o#...#o#.",
@@ -235,13 +292,14 @@ def frame(name, i):
         head(side*7, 8, "#")
         for row in (4, 6):
             for x in (7, 8):
-                head(x*side, row, "#")
+                if nap < .65 or side < 0:
+                    head(x*side, row, "#")
 
     shut = nap >= 0.48 or purr or (yawn and lift > 0.4) or (groom and lift > 0.65)
     shut = shut or (sneeze and 10 <= i <= 17) or (blink and 8 <= i <= 15) or loaf > .8
     affection = (rub or chin) and 4 <= i <= 19
     shut = shut or affection
-    shift = 0
+    shift = round(4*ease(nap/.48)) if nap and not shut else 0
     if boop:
         shift = -round(9*ease(i/5)*ease((14-i)/6))
     if shades:
@@ -371,8 +429,15 @@ def frame(name, i):
                 paw(side, side*(17+4*reach), 32, ease((i-2)/9)*ease((23-i)/8))
             else:
                 paw(side, side*18, 46+3*side*math.sin(t), ease(1-i/6) if landing else 1)
-    elif (purr or sleep) and not dream and 1 <= i <= 22:
-        symbol = ("p.p", "ppp", ".p.") if purr else ("www", ".w.", "www")
+    elif sleep and not dream and 2 <= i <= 21:
+        # A tiny floating Z built from the same ivory keys as the fish bubble.
+        x, y = 51+round(i/4+2*math.sin(t)), 27-i
+        for row, line in enumerate(("www", ".w.", "www")):
+            for col, color in enumerate(line):
+                if color != "." and (4 <= i <= 19 or col == 1):
+                    key(d, x+3*col, y+3*row, color)
+    elif purr and 1 <= i <= 22:
+        symbol = ("p.p", "ppp", ".p.")
         for y, line in enumerate(symbol):
             for x, c in enumerate(line):
                 if c != "." and (3 <= i <= 20 or x == 1):

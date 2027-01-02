@@ -104,7 +104,7 @@ function draw(m,i){
   let [x,y]=c;bar(x,y-2,3,1,6)
  }
  const settle=m===12,land=m===13,keysOut=m===14
- const u=i/(lengths[m]-1),fold=settle?ease((u-.10)/.78):0
+ const u=i/(lengths[m]-1),fold=settle?ease((u-.04)/.96):0
  const nap=m==3||dream,drag=m==6,stretch=m==7,music=m==4||m==8,type=m==2||m==8||keysOut
  const perch=action==='PERCH'
  const peek=perch?ease(i/8)*ease((23-i)/8):0
@@ -120,8 +120,11 @@ function draw(m,i){
  const lean=wash?curve([0,1,3,5,5,4,3,4,5,4,2,1,0],u):0
  let hx=31+(music?s:m==1?Math.sign(s):0)-(nap?5:mix(0,5,fold)+mix(0,10,reach))-lean+(wave?Math.round(lift/10):0)
  let hy=5+b+lean*2-gape
- if(nap)hy=38+b
- if(settle)hy=mix(6,39,fold)
+ // Let the back lead the breath, with just a pixel of follow-through at the chin.
+ const breath=nap?(1-Math.cos(phase))*.5:0
+ const doze=nap?1:fold
+ if(nap)hy=40-Math.round(breath)
+ if(settle)hy=mix(6,40,fold)
  if(land)hy=[3,4,6,9,11,10,8,6,5,5,6,6][i]
  if(drag)hy=2+Math.round(Math.sin(t))
  if(stretch)hy=mix(6,36,reach)
@@ -157,11 +160,23 @@ function draw(m,i){
  function paw(x,y){
   tile(x-5,y-5,['...11111...','..1455541..','.145334441.','14334222431','13252414231','12242313221','.111111111.'])
  }
- if(nap||fold===1){
-  oval(44,57,28,16-b,1);oval(44,57,26,15-b,4);oval(43,59,26,13-b,3)
-  poly(5,39,43,52,42,62,46,67,51,57,46,48,45)
-  poly(2,34,52,51,48,60,54,50,54,45,63,62,62,60,69,36,71)
-  oval(23,68,10,6,2);paw(18,73-(dream?curve([0,0,0,2,0,3,0,0,0,0,0,0],u):0));paw(29,74)
+ // Grow one continuous round haunch behind the lowering shoulders.
+ if(doze){
+  const x=mix(37,46,doze),w=mix(19,26,doze),h=mix(14,18,doze)+Math.round(2*breath)
+  const y=73-h
+  oval(x,y,w,h,1);oval(x,y,w-2,h-1,4);oval(x-2,y+2,w-3,h-3,3)
+  if(doze>.55){
+   ox=x;oy=y-h
+   poly(5,-9,3,-3,1,5,1,14,4,19,9,12,6,8,6,10,5,3,3)
+   tile(0,1,['66665..','...5556','......5'])
+   poly(2,-10,11,4,8,0,11,9,10,13,15,8,13,2,16,8,16,3,23,12,20,10,26,-6,31,-14,29)
+   poly(4,11,8,16,9,21,15,22,20,18,16,18,18,15,12)
+   ox=oy=0
+  }
+ }
+ if(doze===1){
+  oval(23,68,10,6,2)
+  paw(18,73-(dream?curve([0,0,0,2,0,3,0,0,0,0,0,0],u):0));paw(29,74)
  }else if(drag){
   arc([39,60],[64+b,74],[58+Math.round(4*Math.sin(t-.6)),47+b],4)
   oval(32,43,13,21,1);oval(32,43,12,20,3);oval(30,43,10,19,2)
@@ -177,11 +192,6 @@ function draw(m,i){
   const tailX=settle?59:s+59+Math.round(5*peek)+(wave?Math.round(lift/9):0)
   const tailY=settle?42:45-3*b-Math.round(reach*15+peek*12)+(music?2*s:0)-gape
   if(!tuck&&!curl)arc([47,69],[73+b,59+(music?s:0)],[tailX,tailY],5)
-  // The back widens into the curled sleeping silhouette as the shoulders drop.
-  if(fold>0){
-   const cx=mix(37,44,fold),r=mix(19,28,fold)
-   oval(cx,57,r,16,1);oval(cx,57,r-2,15,4);oval(cx-1,59,r-2,13,3)
-  }
   lower=mix(0,24,fold)+mix(0,18,loaf)
   // Haunches and side light along the back.
   poly(1,19,33,40,30,48,37,53,44,56,53,57,65,54,72,50,74,21,74,16,64,16,57,20,49)
@@ -299,7 +309,7 @@ function draw(m,i){
  tile(-3,22,['..3..3.','...3...','..5665.','..345..','...4...','..313..','.33.33.'])
  // A quick ear flick, local to the ear so hats stay registered.
  if((m===0||nap||m===5||perch)&&i>=4&&i<=8){
-  const n=[1,2,3,2,1][i-4]
+  const n=nap?[0,1,2,1,0][i-4]:[1,2,3,2,1][i-4]
   for(let y=0;y<8;y++){
    let k=(hy+y)*size+hx-14,delta=Math.round(n*(8-y)/8)
    const edge=k+4+y
@@ -331,7 +341,8 @@ function draw(m,i){
  eyes[m].push(shut||smile||half||slope?null:top)
  for(let d of [-1,1]){
   let a=d*6-3
-  if(shut)tile(a,19,['11...11','.11111.','..555..'])
+  if(doze>.18)tile(a,19,['11...11','.66666.','..444..'])
+  else if(shut)tile(a,19,['11...11','.11111.','..555..'])
   else if(smile)tile(a,18,['..555..','.11111.','11...11','3.....3'])
   else if(half)tile(a,19,['1111111','.cdddc.','..111..'])
   else tile(a,top,looks[(m===5?9:0)+4])
@@ -378,17 +389,18 @@ function draw(m,i){
   for(const [x,y] of [[19-2*k,38+k],[22-2*k,43+2*k],[24-k,44+3*k]])
    tile(x,y,k<4?['.m','m.']:['l'])
  }
- if(settle&&u>.32){
-  const wrap=ease((u-.32)/.68)
-  arc([mix(47,65,wrap),mix(69,56,wrap)],[mix(74,72,wrap),mix(59,74,wrap)],
-      [curve([59,63,67,69,68,65,60,53,45,38,34],wrap),mix(42,70,ease(wrap*1.45))],5)
+ // The tail sweeps down the outside first. Only the tip stirs during dreams.
+ if(nap||settle&&u>.32){
+  const wrap=nap?1:ease((u-.32)/.68)
+  const tip=dream?curve([0,0,0,1,4,0,2,0,0,0,0],u):Math.round(breath)
+  arc([mix(47,65,wrap),mix(69,54,wrap)],[mix(74,76,wrap),mix(59,76,wrap)],
+      [curve([59,63,67,69,68,65,60,53,46,41,38],wrap),mix(42,66,ease(wrap*1.45))-tip],5)
  }
  if(nap){
-  arc([65,56],[72,74],[34+s,69+b],5)
   if(dream&&i>0&&i<23){
-   const h=ease(i/5)*ease((23-i)/5),x=52+s,y=25+b
-   oval(38,36,1,1,22)
-   if(h>.25)oval(42,32,2,2,22)
+   const h=ease(i/5)*ease((23-i)/5),x=52+s,y=20+b
+   oval(38,34,1,1,22)
+   if(h>.25)oval(42,29,2,2,22)
    oval(x,y,mix(1,13,h),mix(1,10,h),22)
    oval(x,y,mix(0,12,h),mix(0,9,h),23)
    if(h>.8){
@@ -397,7 +409,7 @@ function draw(m,i){
     if(i%6<3)bar(x+5,y+3,1,1,15)
    }
   }
-  if(!dream&&i>=2&&i<=21)tile(45+Math.floor(i/4),30-i,i<5||i>18?['kkk','.k.','kkk']:['kkkkk','...k.','..k..','.k...','kkkkk'])
+  if(!dream&&i>=2&&i<=21)tile(47+Math.round(i/4+2*Math.sin(t)),34-i,i<5||i>18?['kkk','..k','.k.','k..','kkk']:['kkkkk','...k.','..k..','.k...','kkkkk'])
  }
  if(wave&&i>=8&&i<=15)tile(5,32-Math.floor(i/2),['..j..','..j..','jjjjj','..j..','..j..'])
  if(music&&i>=6&&i<=18)tile(5,34-i,['..jjj','..j.j','..j..','jjj..','jj...'])

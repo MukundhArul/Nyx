@@ -48,6 +48,18 @@ def check_motion(pet, character):
     # Both ends of the reversible pose must join the original artwork exactly.
     for i, name in ((0, "IDLE"), (23, "SLEEPING")):
         assert pet.sheet_frame("SETTLE", i, 4).toImage() == pet.sheet_frame(name, 0, 4).toImage()
+    # The breath must loop cleanly, with planted paws and no cursor tracking.
+    rest = pet.sheet_frame("SLEEPING", 0, 4).toImage()
+    assert pet.sheet_frame("SLEEPING", 23, 4).toImage() == rest
+    assert pet.sheet_frame("SLEEPING", 12, 4).toImage() != rest
+    for row in ("SETTLE", "SLEEPING", "DREAM"):
+        for index, eyes in enumerate(anim[row]["eyes"]):
+            if row != "SETTLE":
+                assert eyes is None
+            frame = pet.sheet_frame(row, index, 4).toImage()
+            assert any(frame.pixelColor(x, 75).alpha() for x in range(frame.width()))
+            assert not any(frame.pixelColor(x, y).alpha()
+                           for y in range(76, frame.height()) for x in range(frame.width()))
     assert anim["PERCH"]["loop"]
     for index in (0, 23):
         assert pet.sheet_frame("PERCH", index, 4).toImage() == pet.sheet_frame("IDLE", 0, 4).toImage()
