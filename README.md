@@ -6,34 +6,53 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MukundhArul/Nyx/releases/download/v1.10.0/Nyx.exe"><strong>🐾 Download Nyx v1.10.0 · Windows x64</strong></a><br>
-  <a href="https://github.com/MukundhArul/Nyx/releases/tag/v1.10.0">Release notes</a> ·
-  <a href="https://github.com/MukundhArul/Nyx/releases/download/v1.10.0/Nyx.exe.sha256">SHA-256</a> ·
-  <a href="#wardrobe">Wardrobe</a> · <a href="#controls">Controls</a> ·
+  <a href="https://github.com/MukundhArul/Nyx/releases/download/v1.11.0/Nyx.exe"><strong>🐾 Download Nyx v1.11.0 · Windows x64</strong></a><br>
+  <a href="https://github.com/MukundhArul/Nyx/releases/tag/v1.11.0">Release notes</a> ·
+  <a href="https://github.com/MukundhArul/Nyx/releases/download/v1.11.0/Nyx.exe.sha256">SHA-256</a> ·
+  <a href="#catnaps">Catnaps</a> · <a href="#wardrobe">Wardrobe</a> · <a href="#controls">Controls</a> ·
   <a href="#build-from-source">Build from source</a>
 </p>
 
 ## Quick start
 
-1. Run [Nyx.exe](https://github.com/MukundhArul/Nyx/releases/download/v1.10.0/Nyx.exe). No installer or Python required.
+1. Run [Nyx.exe](https://github.com/MukundhArul/Nyx/releases/download/v1.11.0/Nyx.exe). No installer or Python required.
 2. Right-click your cat or its tray icon. In **Settings → Appearance → Sprite Sheet**, pick **Nyx** or **Billy**. One companion lives on your desktop at a time.
 3. Try typing a few words, rubbing a forehead or dropping your cat on a window. Lost your little supervisor? Double-click the tray icon to bring them home.
 
 <details>
 <summary>📦 Upgrading, portable mode and download verification</summary>
 
-Quit Nyx from the tray before replacing the executable. Your v1.8.0 or v1.9.0 settings and reminders carry over. Both cats start with your previous hat, then remember their outfits separately.
+Quit Nyx from the tray before replacing the executable. Your settings, reminders and saved outfits carry over from v1.10.0. Coming from v1.8.0 or v1.9.0? Both cats inherit your previous hat and remember outfit changes separately.
 
 - **Standard setup** stores your profile in `%LOCALAPPDATA%\Nyx`. Choose **Open settings folder** to find it. Nyx keeps a backup and can recover an active Pomodoro deadline and pinned note after a crash.
 - **Portable setup** uses an empty `nyx.portable` file beside the executable. Keep that file and your profile with the new copy.
 - **Upgrading from v1.7.0 or earlier?** Leave your old `settings.json` beside the new executable for its first launch. If you run from source, back up the old settings file before updating. See the [storage guide](POLISH.md#third-pass--storage-upgrades-and-recovery).
-- **Verify your copy** by running `Get-FileHash .\Nyx.exe -Algorithm SHA256` in PowerShell. Compare the result with [Nyx.exe.sha256](https://github.com/MukundhArul/Nyx/releases/download/v1.10.0/Nyx.exe.sha256).
+- **Verify your copy** by running `Get-FileHash .\Nyx.exe -Algorithm SHA256` in PowerShell. Compare the result with [Nyx.exe.sha256](https://github.com/MukundhArul/Nyx/releases/download/v1.11.0/Nyx.exe.sha256).
 
 </details>
 
+<a id="catnaps"></a>
+## 🌙 New in v1.11.0 · The Catnap Update
+
+Keyboard supervision is exhausting. Leave the desktop quiet for about 30 seconds, then watch your cat settle in. Music or video playback can keep them awake.
+
+### Sprite Sheet · Two cats, two dreams
+
+<p align="center"><img src="sprites/sprite-naps.gif" width="336" alt="Nyx curls up and dreams of a crescent moon while Billy tucks his paws under his chin and dreams of a fish."></p>
+
+Nyx curls her tail beside her paws, breathes slowly and flicks an ear. Billy’s shades slip down as he nods off, then his striped tail wraps around his side. After a few breaths, look for a moon or a fish. The preview skips ahead to the dreams.
+
+### Particle Generator · Seven sleepy coats
+
+<p align="center"><img src="sprites/particle-sleep.gif" width="528" alt="Black, Ginger and Calico particle cats settle into a rounded curl, breathe under floating pixel Zs and wake up."></p>
+
+The springy cat rests its chin on tucked paws. Its back rises with each breath, one ear twitches and a tiny pixel Z floats away. All seven coats share the new pose.
+
+**Try it** in **Settings → Appearance**. Choose either mode, then move the mouse halfway through a nap to see your cat uncurl from that exact pose. Start typing for a quicker wake-up.
+
 ## Wardrobe
 
-### 🧵 New in v1.10.0 · The tiny tailor is open
+### 🧵 The tiny tailor is open
 
 Press **Ctrl+1** in Settings. The moonlit preview holds a standing pose, even if your desktop cat is asleep. Changes appear immediately.
 
