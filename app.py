@@ -609,7 +609,6 @@ class SettingsWindow(QWidget):
         self.pet.cat = ParticleCat()
         self.pet.hearts.clear()
         self.pet.music_notes.clear()
-        self.pet.sleeping_zzzs.clear()
         self.pet.settings["render_mode"] = "sheet" if sheet else "particles"
         self.pet.reset_behavior()
         self.pet.restore_position()
@@ -854,7 +853,6 @@ class PetWidget(QWidget):
         self.blink_timer = 250
         self.blink_duration = 0
         self.hearts = []
-        self.sleeping_zzzs = []
         self.music_notes = []
         self.drag_has_started = False
         self._press_active = False
@@ -1367,11 +1365,7 @@ class PetWidget(QWidget):
                 if self.sleep_progress is None:
                     self.sleep_progress = 48
                 self.waking_frames = max(1, (self.sleep_progress + 1) // 2)
-            else:
-                self.waking_frames = 15
             self.is_blinking = True
-            if hasattr(self, 'sleeping_zzzs'):
-                self.sleeping_zzzs.clear()
 
     # --- Signals ---
     def toggle_sprite_petting(self, enabled):
@@ -1736,22 +1730,6 @@ class PetWidget(QWidget):
             if self.is_petting and len(self.hearts) < 2 and self.tick_count % 30 == 0:
                 self.hearts.append([random.randint(-10, 10), random.randint(-30, -18), 255.0, random.uniform(0.8, 1.3)])
 
-        # Floating Zzzs for SLEEPING state
-        if anim_name == "SLEEPING":
-            if self.tick_count % 30 == 0:
-                self.sleeping_zzzs.append([random.randint(4, 12), random.randint(-4, 4), 255.0, random.uniform(1.0, 1.6), random.uniform(0.0, 6.28)])
-        else:
-            if hasattr(self, 'sleeping_zzzs') and self.sleeping_zzzs:
-                self.sleeping_zzzs.clear()
-                
-        if hasattr(self, 'sleeping_zzzs') and self.sleeping_zzzs:
-            for z in self.sleeping_zzzs:
-                z[1] -= z[3] # Float upward
-                z[4] += 0.08 # Sway phase
-                z[0] += math.sin(z[4]) * 0.45 + 0.35 # Drift upward and to the right
-                z[2] -= 3.5 # Fade out
-            self.sleeping_zzzs = [z for z in self.sleeping_zzzs if z[2] > 0]
-
         # Floating Musical Notes for VIBING / music playback
         is_music = (anim_name == "VIBING" or getattr(self, 'is_listening_to_music', False))
         if is_music and anim_name != "SLEEPING":
@@ -1849,8 +1827,12 @@ class PetWidget(QWidget):
 
         # Gentle Wake-Up Transition: decay waking frames and open eyes
         if getattr(self, 'state', '') == "WAKING":
-            self.waking_frames = getattr(self, 'waking_frames', 0) - 1
-            if self.waking_frames <= 0:
+            if self.uses_sheet():
+                self.waking_frames -= 1
+                awake = self.waking_frames <= 0
+            else:
+                awake = not self.cat.curl
+            if awake:
                 self.state = "IDLE"
                 self.is_blinking = False
                 self.blink_timer = random.randint(180, 360)
@@ -2188,20 +2170,6 @@ class PetWidget(QWidget):
                 dash_h = max(3, int(pixel_size * 2.2))
                 painter.drawRect(drift_x, drift_y, dash_w, dash_h)
 
-
-        # Floating Sleeping Zzzs
-        if not sheet and anim_name == "SLEEPING" and hasattr(self, 'sleeping_zzzs') and self.sleeping_zzzs:
-            font = QFont("Segoe UI", 12, QFont.Weight.Bold)
-            font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
-            painter.setFont(font)
-            head_x = dest_x + int(18 * pixel_size)
-            head_y = dest_y + int(4 * pixel_size)
-            for z in self.sleeping_zzzs:
-                alpha = int(max(0, min(255, z[2])))
-                painter.setPen(QColor(120, 190, 255, alpha))
-                zx = int(head_x + z[0] * pixel_size * 0.4)
-                zy = int(head_y + z[1] * pixel_size * 0.4)
-                painter.drawText(zx, zy, "z" if alpha < 120 else "Z")
 
         # Floating Musical Notes for VIBING & music playback
         is_music = (anim_name == "VIBING" or getattr(self, 'is_listening_to_music', False))

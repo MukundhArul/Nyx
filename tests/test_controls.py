@@ -35,6 +35,35 @@ class Controls(unittest.TestCase):
         self.addCleanup(self.pet.deleteLater)
         self.addCleanup(self.window.hide)
 
+    def test_particle_nap_reverses_from_current_pose(self):
+        pet = self.pet
+        pet.generator_action.trigger()
+        cat = pet.cat
+        for steps, wake, limit in (
+            (22, pet.on_input_activity, 8),
+            (cat.SETTLE_TICKS, pet.on_input_activity, cat.WAKE_TICKS),
+            (cat.SETTLE_TICKS, pet.on_typing_activity, cat.QUICK_WAKE_TICKS),
+        ):
+            pet.state = "SLEEPING"
+            for _ in range(steps):
+                previous = cat.nap
+                pet.update_animation()
+                self.assertGreater(cat.nap, previous)
+            if steps == cat.SETTLE_TICKS:
+                self.assertAlmostEqual(cat.nap, 1.)
+                self.assertAlmostEqual(cat.head_x, -5.)
+            wake()
+            for _ in range(limit):
+                previous = cat.nap
+                pet.update_animation()
+                self.assertLess(cat.nap, previous)
+                if not cat.nap:
+                    break
+            self.assertEqual(cat.nap, 0.)
+            self.assertEqual(cat.sleep_time, 0.)
+            self.assertNotEqual(pet.state, "WAKING")
+            self.assertFalse(pet.is_blinking)
+
     def test_reactions_and_appearance(self):
         pet, window = self.pet, self.window
         pet.character_actions["billy"].trigger()

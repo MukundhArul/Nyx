@@ -4,10 +4,20 @@ import math
 from PyQt6.QtGui import QColor
 
 
+def ease(x):
+    x = max(0., min(1., x))
+    return x*x*(3-2*x)
+
+
 class ParticleCat:
+    SETTLE_TICKS = 58
+    WAKE_TICKS = 19
+    QUICK_WAKE_TICKS = 11
+
     def __init__(self):
         self.springs = {}
         self.time = 0
+        self.curl = self.sleep_time = 0.
         self.head_x = self.head_y = self.hip_x = self.floor = 0
         self.gaze_x = self.gaze_y = self.keys = self.paper = 0
         self.band = self.nap = self.reach = self.tap = self.rub = 0
@@ -33,7 +43,18 @@ class ParticleCat:
         self.band = self.spring("band", float(music))
         self.keys = self.spring("keys", float(typing), .20)
         self.paper = self.spring("paper", float(bool(pet.play.roll)), .11)
-        self.nap = self.spring("nap", float(state == "SLEEPING"), .055, .61)
+        # Reverse from the current pose on interruption, without overshooting
+        # the floor. Keys and dragging need a faster response than a quiet wake.
+        if state == "SLEEPING":
+            self.curl = min(1., self.curl + 1/self.SETTLE_TICKS)
+            self.sleep_time += .02
+        else:
+            ticks = self.QUICK_WAKE_TICKS if typing or dragging else self.WAKE_TICKS
+            self.curl = self.curl - 1/ticks
+            if self.curl < 1e-9:
+                self.curl = 0.
+                self.sleep_time = 0.
+        self.nap = ease(self.curl)
         self.rub = self.spring("rub", float(state == "PURRING"))
         self.alert = self.spring("alert", float(state == "WATCHING"))
         stretch = 0.
@@ -44,15 +65,17 @@ class ParticleCat:
         self.strike *= .71
         beat = math.sin(t * 10.5)
         lean = min(1., max(-1., dx / 46)) * max(0, 1 - math.hypot(dx, dy) / 90)
-        self.head_x = self.spring("lean", 1.5 * lean + self.band * math.sin(t * 5.25)
-                                  + self.rub * math.sin(t * 7) * .7 - self.nap * 2)
+        awake_x = self.spring("lean", 1.5 * lean + self.band * math.sin(t * 5.25)
+                              + self.rub * math.sin(t * 7) * .7)
+        self.head_x = awake_x*(1-self.nap) - 5*self.nap
         self.hip_x = self.spring("swing", max(-5, min(5, -pet.drag_vx * .19)) if dragging else 0, .085, .72)
         self.floor = self.spring("lift", -4 if dragging else 0, .11, .68)
         pull = 4 + min(10, pet.current_stretch_rows * .45) if dragging else 0
         breath = .54 * math.sin(3.2 * t)
         bob = self.band * (beat - .35) + self.rub * .35 * math.sin(13 * t)
-        self.head_y = self.spring("height", breath + bob + 10 * self.nap - pull
-                                  - 6 * self.reach + self.paper + self.keys * .6 - self.alert * 1.5, .16, .62)
+        awake_y = self.spring("height", breath + bob - pull - 6*self.reach
+                              + self.paper + self.keys*.6 - self.alert*1.5, .16, .62)
+        self.head_y = awake_y*(1-self.nap) + self.nap*(12.25 + .22*math.cos(self.sleep_time*1.65))
         distance = max(9., math.hypot(dx, dy))
         self.gaze_x = self.spring("gx", dx / distance * (1 - self.paper), .3, .35)
         self.gaze_y = self.spring("gy", (dy / distance - self.alert * .3) * (1 - self.paper) + self.paper, .3, .35)
@@ -86,23 +109,55 @@ class ParticleCat:
         tabby = coat == "ginger"
         tux = coat == "tuxedo"
         t = self.time
-        # Tail follows a delayed curve behind the hips.
+        # The haunch rises behind the cheek as the spine folds. Breathing
+        # moves the upper arc while the chin and paws remain on the ground.
+        nap = self.nap
+        breath = math.sin(self.sleep_time*1.65)
+        wrap = ease((self.curl-.24)/.76)
+        tuck = ease((self.curl-.10)/.78)
         tail = []
+        lower = ease(self.curl*1.6)
         for i in range(17):
-            a = i / 16
-            x = self.hip_x + 8 + 8 * math.sin(a * 2) + a*a * 1.5 * math.sin(t * 3 - a)
-            y = 26 - (8 - self.nap * 6) * a*a + .8 * a * math.sin(t * 3.6) + self.band
-            tail.append((x, y))
-        def draw_tail(border):
-            radius = 2.5 if border else 1.5
-            for i, (x, y) in enumerate(tail):
-                color = dark if calico else shade if tabby and i in (12, 13, 16) else fur
-                box(x - radius, y - radius, radius*2, radius*2, edge if border else color)
+            a = i/16
+            x = self.hip_x + 8 + 8*math.sin(a*2) + a*a*1.5*math.sin(t*3-a)
+            y = 26 - 8*a*a + .8*a*math.sin(t*3.6) + self.band
+            # Sweep the tip down first, then curl it across the front paws.
+            if not self.curl:
+                tail.append((x, y))
+                continue
+            angle = a*2.15
+            tx = 10 + 6*math.cos(angle) - 6*a*a + .45*a*breath
+            ty = 22 + 7.4*math.sin(angle) - a*a*.2
+            tail.append((x+(tx-x)*wrap, y+(ty-y)*lower))
 
-        # Draw the outer silhouette first so overlapping limbs share one contour.
-        draw_tail(True)
-        for side in (-1, 1):
-            x = self.hip_x + side * 5
+        def draw_tail(radius, color, start=0):
+            for i in range(start, len(tail)):
+                x, y = tail[i]
+                fill = shade if color is not edge and tabby and i in (12, 13, 16) else color
+                if i == 16 and wrap > .35:
+                    # Cut the corners off the exposed tip.
+                    box(x-radius, y-radius+1, radius*2, radius*2-2, fill)
+                    box(x-radius+1, y-radius, radius*2-2, radius*2, fill)
+                else:
+                    box(x-radius, y-radius, radius*2, radius*2, fill)
+
+        tail_color = dark if calico else fur
+        draw_tail(2.5, edge)
+        if nap:
+            right = 11 + 6*nap
+            height = 11 + nap*(6+breath*.75)
+            for j, inset in enumerate((7, 5, 3, 2, 2, 1, 1, 0, 0, 0, 0, 0, 1, 1, 2, 3, 5)):
+                y = 31-height*(17-j)/17
+                w = right-inset
+                box(0, y, w, height/17, edge)
+                if 0 < j < 16:
+                    box(0, y, w-1, height/17, fur)
+                    if calico:
+                        box(w-6, y, 5, height/17, dark if j < 9 else ginger)
+                    if tabby and j in (3, 4, 7, 8):
+                        box(w-5, y, 4, height/17, shade)
+        paws = [self.hip_x + s*5 - tuck*(5+1.5*s) for s in (-1, 1)]
+        for x in paws:
             box(x-3, 28, 6, 3, edge)
             box(x-2, 30, 4, 2, edge)
 
@@ -114,7 +169,7 @@ class ParticleCat:
             a = row / 16
             x = shoulder * (1-a) + self.hip_x * a
             y = top + (31 - top) * a
-            w = widths[row] + self.nap * math.sin(a * math.pi)
+            w = widths[row] - nap*a*3
             h = (31 - top) / 16
             box(x-w, y, 2*w, h, edge)
             if row < 15 and y < 30:
@@ -130,17 +185,20 @@ class ParticleCat:
                     for side in (-1, 1):
                         box(x + (w-4 if side > 0 else 1-w), y, 3, h, shade)
 
-        draw_tail(False)
-        for side in (-1, 1):
-            x = self.hip_x + side * 5
+        draw_tail(1.5, tail_color)
+        for side, x in zip((-1, 1), paws):
             sock = (ginger if side > 0 else dark) if calico else fur
             box(x-2, 28, 4, 3, edge if tux else sock)
 
         # Head, ears, whiskers and headphones always move as one unit.
         p.save()
         p.translate(round(self.head_x * size), round(self.head_y * size))
+        # An occasional sleepy twitch moves only the left ear tip.
+        flick = nap*max(0., 1-abs(self.sleep_time % 8 - 4.6)/.22)
         for y, (x, width) in enumerate(((6, 3), (5, 5), (4, 6), (3, 7), (2, 8), (1, 9))):
-            pair(x, y, width, 1, edge)
+            twitch = flick*max(0, 2-y)
+            box(x, y, width, 1, edge)
+            box(-x-width-twitch, y, width, 1, edge)
             if y:
                 pair(x+1, y, width-2, 1, fur)
                 if calico:
@@ -154,6 +212,8 @@ class ParticleCat:
                 pair(4, y, 4, 1, fur)
                 continue
             box(1-w, y, 2*w-2, 1, fur)
+            if nap > .72 and y >= 6:
+                box(w-1, y, 1, 1, dark if calico else shade)
             if calico and y < 14:
                 patch = min(w-2, 9 - abs(y-7))
                 box(1-w, y, patch, 1, ginger)
@@ -162,14 +222,26 @@ class ParticleCat:
             pair(3, 5, 1, 2, shade)
             box(-1, 5, 2, 3, shade)
             pair(9, 12, 2, 1, shade)
-        pair(11, 12, 5, 1, edge)
-        pair(11, 14, 4, 1, edge)
-        closed = pet.is_blinking or self.nap > .45 or self.rub > .45 or self.reach > .65
+        for y, length in ((12, 5), (14, 4)):
+            box(-11-length, y, length, 1, edge)
+            box(11, y, length-2*nap, 1, edge if nap < .72 else shade)
+        closed = (pet.is_blinking and not self.curl) or self.curl > .36 or self.rub > .45 or self.reach > .65
         for side in (-1, 1):
             x = 5.5 * side
-            if closed:
+            if .17 < self.curl <= .36:
+                box(x-2.5, 10, 5, 2, edge)
+                box(x-1, 10, 2, 2, ink)
+            elif closed:
                 color = ink if fur.lightness() > 145 and not calico else edge
-                if self.rub > .45:
+                if self.curl > .36:
+                    if calico and side < 0:
+                        color = ink
+                    box(x-2.5, 10, 1, 1, color)
+                    box(x-1.5, 10.75, 3, 1, color)
+                    box(x+1.5, 10, 1, 1, color)
+                    if self.curl > .65:
+                        box(x+side*1.5-1, 12.5, 2, .6, nose)
+                elif self.rub > .45:
                     box(x-1.5, 9, 3, 1, color)
                     box(x-2.5, 10, 1, 1, color)
                     box(x+1.5, 10, 1, 1, color)
@@ -190,6 +262,31 @@ class ParticleCat:
             p.restore()
         p.restore()
 
+        if tuck:
+            for side, x in zip((-1, 1), paws):
+                sock = edge if tux else (ginger if side > 0 else dark) if calico else fur
+                box(x-2.5, 30-2*tuck, 5, 1+2*tuck, shade if not tux else edge)
+                box(x-2, 30-tuck, 4, 1+tuck, sock)
+                box(x-1, 30, .5, 1, shade)
+                box(x+.5, 30, .5, 1, shade)
+        if wrap:
+            # Only the curling end passes in front of the body.
+            front = 16-round(10*wrap)
+            draw_tail(2, dark if calico else shade, front)
+            draw_tail(1.5, tail_color, front)
+        if self.curl > .8:
+            # A small pixel Z drifts away on each exhale. No font or particles
+            # survive the transition back to the awake pose.
+            phase = ((self.sleep_time-1.15)/3.8) % 1
+            if phase < .72:
+                puff = QColor("#b4e3ff")
+                puff.setAlphaF(ease((self.curl-.8)*5)*math.sin(math.pi*phase/.72)**2)
+                x, y = 7 + 7*phase, 9 - 15*phase
+                for j, row in enumerate(("#####", "...#.", "..#..", ".#...", "#####")):
+                    for k, char in enumerate(row):
+                        if char == "#":
+                            box(x+k, y+j, 1, 1, puff)
+
         # Moving forepaws share the same width and coat across all actions.
         keys, roll = max(0., self.keys), max(0., self.paper)
         if keys > .01:
@@ -205,9 +302,9 @@ class ParticleCat:
             p.restore()
         if roll > .01:
             pet.play.draw(p, 0, 32*size, size, roll)
-        for side in (-1, 1):
+        for side, paw_x in zip((-1, 1), paws):
             mitt = edge if tux else (ginger if side > 0 else dark) if calico else fur
-            x = self.hip_x + side * (5 + 3*self.reach)
+            x = paw_x + side*3*self.reach
             y = 29 - 4*keys - 7*roll - 10*self.reach + side * (
                 self.tap * 1.8 + roll * 1.35 * math.sin(pet.play.feed * math.pi / 6))
             # A small tonal shadow gives raised paws depth without outlining joints.
